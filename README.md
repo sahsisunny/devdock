@@ -7,6 +7,12 @@ A native macOS Developer Workspace & Project Command Center built with **Swift 6
 
 ![DevDock Workspace](docs/screenshots/devdock-overview.png)
 
+> **[Watch Demo Video (MP4)](docs/demo/devdock-demo.mp4)** · **[Download Latest DMG (v1.0.1)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.1)**
+
+## Demo Video
+
+https://github.com/sahsisunny/devdock/raw/main/docs/demo/devdock-demo.mp4
+
 ## Features
 
 - **Profiles & `.code-workspace` Support**: Organize work into Profiles (*Personal*, *Office*, *Freelance*, etc.), attach Antigravity, Cursor, or VS Code `.code-workspace` files inside any Profile, view folder counts, and launch them in one click.
@@ -18,12 +24,12 @@ A native macOS Developer Workspace & Project Command Center built with **Swift 6
 
 ## Download
 
-Download the latest macOS installer from [Releases (v1.0.0)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.0):
+Download the latest macOS installer (built on macOS 26 with Apple Intelligence support) from [Releases (v1.0.1)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.1):
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| **macOS 14+** (Apple Silicon & Universal) | [`DevDock-1.0.0.dmg`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0.dmg) | Native SwiftUI app. Drag **DevDock.app** to **Applications**. |
-| **macOS 14+** (Portable Archive) | [`DevDock-1.0.0-macOS.zip`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-macOS.zip) | Unzip and move **DevDock.app** to **Applications**. |
+| **macOS 14+** (Apple Silicon & Universal) | [`DevDock-1.0.1.dmg`](https://github.com/sahsisunny/devdock/releases/download/v1.0.1/DevDock-1.0.1.dmg) | Native SwiftUI app. Drag **DevDock.app** to **Applications**. |
+| **macOS 14+** (Portable Archive) | [`DevDock-1.0.1-macOS.zip`](https://github.com/sahsisunny/devdock/releases/download/v1.0.1/DevDock-1.0.1-macOS.zip) | Unzip and move **DevDock.app** to **Applications**. |
 
 > **macOS Gatekeeper Note**: Because community builds are ad-hoc signed rather than Apple-notarized, if macOS Gatekeeper prompts on first launch, right-click **DevDock.app → Open**, open **System Settings → Privacy & Security → Open Anyway**, or run:
 > ```bash
