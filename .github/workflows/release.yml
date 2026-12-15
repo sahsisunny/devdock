@@ -2,12 +2,9 @@ name: Release DevDock DMG
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - 'VERSION'
-    tags:
-      - 'v*'
+    branches: [main]
+    paths: ['VERSION']
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
@@ -15,8 +12,14 @@ on:
         required: false
         default: ''
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: write       # create release + tag
+  id-token: write       # provenance attestation
+  attestations: write   # provenance attestation
 
 jobs:
   build-and-release:
@@ -30,20 +33,31 @@ jobs:
 
       - name: Resolve version & tag
         id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ github.event.inputs.version }}" ]]; then
-            VER="${{ github.event.inputs.version }}"
+          set -euo pipefail
+          if [[ "$EVENT" == "workflow_dispatch" && -n "$INPUT_VERSION" ]]; then
+            VER="$INPUT_VERSION"
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER="${GITHUB_REF_NAME#v}"
           else
             VER="$(tr -d '[:space:]' < VERSION)"
           fi
+
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Invalid version '$VER'"; exit 1
+          fi
+
           TAG="v${VER}"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
-          # Skip if tag already exists on a main branch push
-          if [[ "${GITHUB_REF}" == "refs/heads/main" ]] && git rev-parse "$TAG" >/dev/null 2>&1; then
+          # Skip if a release for this tag already exists (any trigger)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::Release $TAG already exists, skipping."
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -53,17 +67,29 @@ jobs:
         if: steps.meta.outputs.exists != 'true'
         run: swift test
 
-      - name: Build & sign DevDock.app
+      - name: Build & sign DevDock.app (ad-hoc)
         if: steps.meta.outputs.exists != 'true'
         env:
           CODESIGN_IDENTITY: "-"
         run: |
-          chmod +x scripts/build-app.sh scripts/package-dmg.sh
+          chmod +x scripts/*.sh
           ./scripts/build-app.sh release "${{ steps.meta.outputs.version }}" "${{ github.run_number }}"
+
+      - name: Verify build output
+        if: steps.meta.outputs.exists != 'true'
+        run: |
+          set -euo pipefail
+          APP=dist/DevDock.app
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          ARCHS="$(lipo -archs "$APP/Contents/MacOS/DevDock")"
+          echo "Architectures: $ARCHS"
+          [[ "$ARCHS" == *arm64* ]] || { echo "::error::arm64 slice missing"; exit 1; }
+          [[ "$ARCHS" == *x86_64* ]] || echo "::warning::x86_64 slice missing"
 
       - name: Package DMG, ZIP & Checksums
         if: steps.meta.outputs.exists != 'true'
         run: |
+          set -euo pipefail
           python3 -m venv .build/dmg-venv
           .build/dmg-venv/bin/pip install --quiet --upgrade pip dmgbuild
           VER="${{ steps.meta.outputs.version }}"
@@ -72,17 +98,24 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent DevDock.app "DevDock-${VER}-macOS.zip"
           shasum -a 256 "DevDock-${VER}.dmg" "DevDock-${VER}-macOS.zip" > "SHA256SUMS.txt"
 
+      - name: Attest build provenance
+        if: steps.meta.outputs.exists != 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/DevDock-${{ steps.meta.outputs.version }}.dmg
+            dist/DevDock-${{ steps.meta.outputs.version }}-macOS.zip
+
       - name: Generate Release Notes
         if: steps.meta.outputs.exists != 'true'
-        run: |
-          chmod +x scripts/generate-release-notes.sh
-          ./scripts/generate-release-notes.sh "${{ steps.meta.outputs.version }}"
+        run: ./scripts/generate-release-notes.sh "${{ steps.meta.outputs.version }}"
 
       - name: Publish GitHub Release
         if: steps.meta.outputs.exists != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: DevDock ${{ steps.meta.outputs.tag }}
           body_path: dist/RELEASE_NOTES.md
           draft: false

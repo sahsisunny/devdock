@@ -21,6 +21,7 @@ fi
 
 DMG_SHA="$(awk 'NR==1 {print $1}' "${SUMS_FILE}" 2>/dev/null || echo "N/A")"
 ZIP_SHA="$(awk 'NR==2 {print $1}' "${SUMS_FILE}" 2>/dev/null || echo "N/A")"
+REPO="${GITHUB_REPOSITORY:-sahsisunny/devdock}"
 
 cat > "${OUT_FILE}" <<EOF
 ## DevDock ${TAG}
@@ -34,18 +35,27 @@ ${CHANGES}
 - **\`DevDock-${VER}.dmg\`** — macOS Drag-and-Drop Installer
 - **\`DevDock-${VER}-macOS.zip\`** — Portable App Archive
 
-### How to Install
-1. Download **\`DevDock-${VER}.dmg\`** and open it.
-2. Drag **DevDock.app** into your **Applications** folder.
-3. Launch **DevDock** from Applications.
-   > If macOS shows an *"unidentified developer"* prompt on first launch, right-click **DevDock.app** → **Open**, or run:
-   > \`\`\`bash
-   > xattr -cr /Applications/DevDock.app
-   > \`\`\`
+### Installing DevDock
+1. Open **\`DevDock-${VER}.dmg\`** and drag **DevDock.app** into **Applications**.
+2. Open **DevDock**. macOS will say it can't verify the app — click **Done**.
+3. Go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**.
+4. Confirm with Touch ID or your password, then click **Open** (only needed once).
 
-### SHA-256 Checksums
+> Alternatively, after moving **DevDock.app** to **Applications**, you can clear the quarantine attribute in Terminal:
+> \`\`\`bash
+> xattr -dr com.apple.quarantine /Applications/DevDock.app
+> \`\`\`
+
+**Why the warning?** DevDock is open source and not notarized, because notarization requires a paid Apple Developer membership. macOS Gatekeeper stays fully enabled.
+
+### Verify Your Download
 - \`DevDock-${VER}.dmg\`: \`${DMG_SHA}\`
 - \`DevDock-${VER}-macOS.zip\`: \`${ZIP_SHA}\`
+
+\`\`\`bash
+shasum -a 256 -c SHA256SUMS.txt
+gh attestation verify DevDock-${VER}.dmg --repo ${REPO}
+\`\`\`
 EOF
 
 echo "Generated ${OUT_FILE}"
