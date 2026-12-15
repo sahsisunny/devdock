@@ -12,6 +12,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
+import { SmartDownloadCTA } from "@/components/SmartDownloadCTA";
 import { getLatestRelease, REPO_LINKS, SITE_URL } from "@/lib/release";
 
 export const dynamic = "force-dynamic";
@@ -179,30 +180,7 @@ export default async function HomePage() {
               macOS, and available across Windows and Linux.
             </p>
 
-            <div className="hero-cta">
-              <a href={release.dmgUrl} className="btn btn-primary">
-                <Download size={17} aria-hidden="true" />
-                <span>Download for macOS ({release.tag})</span>
-              </a>
-              <Link href="/download" className="btn btn-secondary">
-                <span>Windows &amp; Linux Downloads</span>
-              </Link>
-              <a
-                href={REPO_LINKS.github}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary"
-              >
-                <span>View on GitHub</span>
-              </a>
-            </div>
-
-            <p className="hero-meta">
-              macOS 14+ · Windows 10/11 · Linux (AppImage, .deb, .rpm) ·{" "}
-              <a href={release.checksumsUrl} style={{ textDecoration: "underline" }}>
-                SHA256 Checksums
-              </a>
-            </p>
+            <SmartDownloadCTA release={release} />
 
             <div className="screenshot-frame">
               <img
@@ -338,7 +316,8 @@ export default async function HomePage() {
               <article className="card">
                 <h3>Windows (x64 &amp; arm64)</h3>
                 <p style={{ marginBottom: "1rem" }}>
-                  NSIS installer and standalone portable executable for Windows 10 and Windows 11.
+                  NSIS setup installer, MSI package, portable executable, and ZIP archive for Windows
+                  10 and 11.
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
                   <a href={release.winSetupUrl} className="btn btn-primary btn-sm">
@@ -348,13 +327,20 @@ export default async function HomePage() {
                   <a href={release.winPortableUrl} className="btn btn-secondary btn-sm">
                     <span>Portable (.exe)</span>
                   </a>
+                  <a href={release.winMsiUrl} className="btn btn-secondary btn-sm">
+                    <span>.msi</span>
+                  </a>
+                  <a href={release.winZipUrl} className="btn btn-secondary btn-sm">
+                    <span>.zip</span>
+                  </a>
                 </div>
               </article>
 
               <article className="card">
                 <h3>Linux Distributions</h3>
                 <p style={{ marginBottom: "1rem" }}>
-                  AppImage, Debian/Ubuntu (.deb), Fedora/RHEL (.rpm), and tar.gz archives.
+                  AppImage, Ubuntu/Debian (.deb), Fedora/RHEL (.rpm), Arch/Manjaro (.pacman), and
+                  tar.gz archives.
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
                   <a href={release.linuxAppImageUrl} className="btn btn-primary btn-sm">
@@ -367,9 +353,12 @@ export default async function HomePage() {
                   <a href={release.linuxRpmUrl} className="btn btn-secondary btn-sm">
                     <span>.rpm</span>
                   </a>
-                  <Link href="/download" className="btn btn-secondary btn-sm">
-                    <span>All Downloads</span>
-                  </Link>
+                  <a href={release.linuxPacmanUrl} className="btn btn-secondary btn-sm">
+                    <span>.pacman</span>
+                  </a>
+                  <a href={release.linuxTarUrl} className="btn btn-secondary btn-sm">
+                    <span>.tar.gz</span>
+                  </a>
                 </div>
               </article>
             </div>

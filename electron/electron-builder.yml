@@ -22,15 +22,22 @@ win:
     - target: portable
       arch:
         - x64
+        - arm64
+    - target: msi
+      arch:
+        - x64
     - target: zip
       arch:
         - x64
+        - arm64
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   artifactName: DevDock-${version}-win-${arch}-setup.${ext}
 portable:
   artifactName: DevDock-${version}-win-${arch}-portable.${ext}
+msi:
+  artifactName: DevDock-${version}-win-${arch}.${ext}
 linux:
   category: Development
   icon: ../Resources/AppIcon-1024.png
@@ -48,6 +55,11 @@ linux:
     - target: rpm
       arch:
         - x64
+        - arm64
+    - target: pacman
+      arch:
+        - x64
     - target: tar.gz
       arch:
         - x64
+        - arm64

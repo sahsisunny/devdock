@@ -153,8 +153,6 @@ jobs:
 
       - name: Build & Package
         run: ${{ matrix.cmd }}
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Upload cross-platform artifacts
         uses: actions/upload-artifact@v4
@@ -164,8 +162,10 @@ jobs:
             electron/release/*.AppImage
             electron/release/*.deb
             electron/release/*.rpm
+            electron/release/*.pacman
             electron/release/*.tar.gz
             electron/release/*.exe
+            electron/release/*.msi
             electron/release/*.zip
           if-no-files-found: error
 

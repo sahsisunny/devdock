@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, Laptop, ShieldCheck, Terminal } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
+import { SmartDownloadCTA } from "@/components/SmartDownloadCTA";
 import { getLatestRelease, REPO_LINKS } from "@/lib/release";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,10 @@ export default async function DownloadPage() {
           Native Swift 6 app for macOS 14+ and cross-platform desktop builds for Windows &amp; Linux.
           Published {release.publishedAt}.
         </p>
+
+        <div style={{ marginBottom: "2rem" }}>
+          <SmartDownloadCTA release={release} />
+        </div>
 
         <div className="prose-stack">
           <section className="card">
@@ -51,15 +56,24 @@ export default async function DownloadPage() {
           <section className="card">
             <h2>Windows (10 &amp; 11 — x64 / arm64)</h2>
             <p style={{ marginBottom: "1rem" }}>
-              Install with the Windows setup wizard or run the zero-install portable executable.
+              Install with the Windows setup wizard, MSI installer, portable executable, or ZIP archive.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
               <a href={release.winSetupUrl} className="btn btn-primary">
                 <Download size={16} aria-hidden="true" />
-                <span>Windows Installer ({release.winSetupSizeLabel})</span>
+                <span>Installer x64 ({release.winSetupSizeLabel})</span>
+              </a>
+              <a href={release.winSetupArm64Url} className="btn btn-secondary">
+                <span>Installer ARM64 (.exe)</span>
               </a>
               <a href={release.winPortableUrl} className="btn btn-secondary">
                 <span>Portable ({release.winPortableSizeLabel})</span>
+              </a>
+              <a href={release.winMsiUrl} className="btn btn-secondary">
+                <span>MSI (.msi)</span>
+              </a>
+              <a href={release.winZipUrl} className="btn btn-secondary">
+                <span>ZIP (.zip)</span>
               </a>
             </div>
           </section>
@@ -67,19 +81,31 @@ export default async function DownloadPage() {
           <section className="card">
             <h2>Linux Distributions (x64 &amp; arm64)</h2>
             <p style={{ marginBottom: "1rem" }}>
-              Choose a universal AppImage, Debian/Ubuntu <code>.deb</code>, Fedora/RHEL{" "}
-              <code>.rpm</code>, or <code>.tar.gz</code> archive.
+              Choose a universal AppImage, Ubuntu/Debian <code>.deb</code>, Fedora/RHEL/openSUSE{" "}
+              <code>.rpm</code>, Arch/Manjaro <code>.pacman</code>, or <code>.tar.gz</code> archive.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
               <a href={release.linuxAppImageUrl} className="btn btn-primary">
                 <Download size={16} aria-hidden="true" />
-                <span>AppImage ({release.linuxAppImageSizeLabel})</span>
+                <span>AppImage x64 ({release.linuxAppImageSizeLabel})</span>
+              </a>
+              <a href={release.linuxAppImageArm64Url} className="btn btn-secondary">
+                <span>AppImage ARM64</span>
               </a>
               <a href={release.linuxDebUrl} className="btn btn-secondary">
-                <span>.deb ({release.linuxDebSizeLabel})</span>
+                <span>.deb x64 ({release.linuxDebSizeLabel})</span>
+              </a>
+              <a href={release.linuxDebArm64Url} className="btn btn-secondary">
+                <span>.deb ARM64</span>
               </a>
               <a href={release.linuxRpmUrl} className="btn btn-secondary">
-                <span>.rpm ({release.linuxRpmSizeLabel})</span>
+                <span>.rpm x64 ({release.linuxRpmSizeLabel})</span>
+              </a>
+              <a href={release.linuxRpmArm64Url} className="btn btn-secondary">
+                <span>.rpm ARM64</span>
+              </a>
+              <a href={release.linuxPacmanUrl} className="btn btn-secondary">
+                <span>.pacman (Arch / Manjaro)</span>
               </a>
               <a href={release.linuxTarUrl} className="btn btn-secondary">
                 <span>.tar.gz</span>
