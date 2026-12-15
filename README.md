@@ -47,16 +47,6 @@ shasum -a 256 -c SHA256SUMS.txt
 gh attestation verify DevDock-<VERSION>.dmg --repo sahsisunny/devdock
 ```
 
-## Install with Homebrew (no first-launch warning, builds from source, needs Xcode or Command Line Tools)
-
-Because Homebrew builds DevDock from source on your Mac, the resulting app is not quarantined and launches without the Gatekeeper warning:
-
-```bash
-brew tap sahsisunny/devdock
-brew install devdock
-ln -sf "$(brew --prefix devdock)/DevDock.app" /Applications/DevDock.app
-```
-
 ## Build from Source
 
 Requires **macOS 14+** (macOS 26+ recommended for on-device Apple Intelligence) and **Swift 6** / **Xcode 16+**.
