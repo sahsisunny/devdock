@@ -7,7 +7,7 @@ A native macOS Developer Workspace & Project Command Center built with **Swift 6
 
 ![DevDock Workspace](docs/screenshots/devdock-overview.png)
 
-> **[Watch AI-Narrated Demo (MP4)](docs/demo/devdock-demo.mp4)** · **[Download Latest DMG (v1.0.2)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.2)** · **[All Releases](https://github.com/sahsisunny/devdock/releases)**
+> **[Watch AI-Narrated Demo (MP4)](docs/demo/devdock-demo.mp4)** · **[Download Latest DMG (v1.0.0)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.0)** · **[All Releases](https://github.com/sahsisunny/devdock/releases)**
 
 ## Demo Video
 
@@ -25,12 +25,12 @@ https://github.com/sahsisunny/devdock/raw/main/docs/demo/devdock-demo.mp4
 
 ## Download
 
-Download the latest macOS installer (built on **macOS 26** with Apple Intelligence `FoundationModels` enabled) from [Releases (v1.0.2)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.2):
+Download the latest macOS installer (built on **macOS 26** with Apple Intelligence `FoundationModels` enabled) from [Releases (v1.0.0)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.0):
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| **macOS 14+** (Apple Silicon & Universal) | [`DevDock-1.0.2.dmg`](https://github.com/sahsisunny/devdock/releases/download/v1.0.2/DevDock-1.0.2.dmg) | Native SwiftUI app. Drag **DevDock.app** to **Applications**. |
-| **macOS 14+** (Portable Archive) | [`DevDock-1.0.2-macOS.zip`](https://github.com/sahsisunny/devdock/releases/download/v1.0.2/DevDock-1.0.2-macOS.zip) | Unzip and move **DevDock.app** to **Applications**. |
+| **macOS 14+** (Apple Silicon & Universal) | [`DevDock-1.0.0.dmg`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0.dmg) | Native SwiftUI app. Drag **DevDock.app** to **Applications**. |
+| **macOS 14+** (Portable Archive) | [`DevDock-1.0.0-macOS.zip`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-macOS.zip) | Unzip and move **DevDock.app** to **Applications**. |
 
 > **macOS Gatekeeper Note**: Because community builds are ad-hoc signed rather than Apple-notarized, if macOS Gatekeeper prompts on first launch, right-click **DevDock.app → Open**, open **System Settings → Privacy & Security → Open Anyway**, or run:
 > ```bash
@@ -48,8 +48,8 @@ swift build && swift test
 To build the `.app` bundle and package the styled Retina `.dmg` installer locally:
 
 ```bash
-./scripts/build-app.sh release 1.0.2 1
-./scripts/package-dmg.sh 1.0.2
+./scripts/build-app.sh release 1.0.0 1
+./scripts/package-dmg.sh 1.0.0
 ```
 
 ## CI / Release Pipelines

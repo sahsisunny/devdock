@@ -44,6 +44,34 @@ public enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
+public struct WindowTitlebarConfigurator: NSViewRepresentable {
+    public init() {}
+
+    public func makeNSView(context: Context) -> NSView {
+        let view = TitlebarObserverView()
+        view.configureIfNeeded()
+        return view
+    }
+
+    public func updateNSView(_ nsView: NSView, context: Context) {
+        (nsView as? TitlebarObserverView)?.configureIfNeeded()
+    }
+
+    private final class TitlebarObserverView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            configureIfNeeded()
+        }
+
+        func configureIfNeeded() {
+            DispatchQueue.main.async { [weak self] in
+                guard let window = self?.window else { return }
+                window.titlebarSeparatorStyle = .none
+            }
+        }
+    }
+}
+
 public extension Color {
     init(hex: String) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

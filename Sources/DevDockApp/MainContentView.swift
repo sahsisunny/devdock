@@ -7,6 +7,9 @@ enum SidebarDestination: Hashable {
     case categories
     case connectedAccounts
     case settings
+    case about
+    case privacy
+    case legal
 }
 
 enum WorkspaceSheetMode: Identifiable {
@@ -45,13 +48,8 @@ struct MainContentView: View {
     }
 
     var body: some View {
-        ZStack {
-            NavigationSplitView {
-                sidebar
-            } detail: {
-                detailContent
-            }
-            .navigationSplitViewStyle(.balanced)
+        splitView
+            .background(WindowTitlebarConfigurator())
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
@@ -69,43 +67,42 @@ struct MainContentView: View {
                     .help("New Project (⌘N)")
                 }
             }
-
+            .modifier(HideWindowToolbarBackgroundModifier())
+        .overlay(alignment: .bottom) {
             // Toast / Banner notification
             if let banner = store.lastBannerMessage {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 10) {
-                        Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                            .foregroundStyle(banner.isError ? .red : .green)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(banner.title)
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(banner.detail)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        Button {
-                            store.lastBannerMessage = nil
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        .buttonStyle(.plain)
+                HStack(spacing: 10) {
+                    Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(banner.isError ? .red : .green)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(banner.title)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(banner.detail)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-                    )
-                    .shadow(radius: 14)
-                    .padding(.bottom, 20)
+                    Button {
+                        store.lastBannerMessage = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                    }
+                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
+                )
+                .shadow(radius: 14)
+                .padding(.bottom, 20)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-
+        }
+        .overlay {
             if showCommandPalette {
                 CommandPaletteView(
                     store: store,
@@ -138,6 +135,14 @@ struct MainContentView: View {
             if store.connectedAccounts.isEmpty {
                 _ = try? await store.connectAllLocalGitHubAccounts()
             }
+        }
+    }
+
+    private var splitView: some View {
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            detailContent
         }
     }
 
@@ -211,9 +216,18 @@ struct MainContentView: View {
                 Label("Settings", systemImage: "gearshape.fill")
                     .tag(SidebarDestination.settings)
             }
+
+            Section("About & Legal") {
+                Label("About", systemImage: "info.circle.fill")
+                    .tag(SidebarDestination.about)
+                Label("Privacy Policy", systemImage: "checkmark.shield.fill")
+                    .tag(SidebarDestination.privacy)
+                Label("Terms & Licenses", systemImage: "doc.text.fill")
+                    .tag(SidebarDestination.legal)
+            }
         }
         .listStyle(.sidebar)
-        .frame(minWidth: 230)
+        .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 320)
     }
 
     @ViewBuilder
@@ -256,7 +270,23 @@ struct MainContentView: View {
                 ConnectedAccountsView(store: store)
             case .settings:
                 AppSettingsView(store: store, appearanceMode: $appearanceMode)
+            case .about:
+                AboutDevDockView(store: store)
+            case .privacy:
+                PrivacyAndComplianceView(onOpenSettings: { selection = .settings })
+            case .legal:
+                LegalAndLicensesView()
             }
+        }
+    }
+}
+
+private struct HideWindowToolbarBackgroundModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        } else {
+            content
         }
     }
 }

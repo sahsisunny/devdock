@@ -921,7 +921,6 @@ struct AppSettingsView: View {
     @State private var customIDECLI = ""
     @State private var customIDEIcon = "chevron.left.forwardslash.chevron.right"
     @State private var editingIDE: IDEConfiguration? = nil
-    @State private var showInstallerSheet = false
     @State private var showRestoreConfirm = false
     @State private var pendingRestoreURL: URL? = nil
     @State private var showResetConfirm = false
@@ -1276,105 +1275,11 @@ struct AppSettingsView: View {
                         }
                     }
                 }
-
-                // About DevDock
-                SurfaceCard(padding: 18) {
-                    let shortVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0"
-                    let buildNumber = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1"
-                    let appSupportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-                        .appendingPathComponent("DevDock", isDirectory: true)
-
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionHeader(title: "About DevDock", systemImage: "info.circle.fill", color: .accentColor)
-
-                        HStack(spacing: 14) {
-                            if let appIcon = NSApp.applicationIconImage {
-                                Image(nsImage: appIcon)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                                    .frame(width: 48, height: 48)
-                                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                            } else {
-                                IconBadge(systemImage: "square.stack.3d.up.fill", color: .accentColor, size: 48)
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 8) {
-                                    Text("DevDock")
-                                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                                    Text("v\(shortVersion) (\(buildNumber))")
-                                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                        .foregroundStyle(Color.accentColor)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 2)
-                                        .background(Color.accentColor.opacity(0.12), in: Capsule())
-                                }
-                                Text("Developer Workspace & Project Command Center for macOS")
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }
-
-                        Divider().opacity(0.5)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text("Developer")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 110, alignment: .leading)
-                                Text("Sunny Sahsi (@sahsisunny)")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                            }
-                            HStack {
-                                Text("System")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 110, alignment: .leading)
-                                Text("macOS \(ProcessInfo.processInfo.operatingSystemVersionString) • SwiftUI & SQLite")
-                                    .font(.system(size: 12.5))
-                            }
-                            HStack {
-                                Text("Intelligence")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 110, alignment: .leading)
-                                Text(ProjectSuggestionService.isAppleIntelligenceAvailable ? "Apple Intelligence (On-Device Ready)" : "Local Heuristic Mode")
-                                    .font(.system(size: 12.5))
-                            }
-                            if let appSupportDir {
-                                HStack {
-                                    Text("App Data")
-                                        .font(.system(size: 12.5, weight: .medium))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 110, alignment: .leading)
-                                    Text(appSupportDir.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                                        .font(.system(size: 11.5, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Spacer()
-                                    Button("Installer & Setup…") {
-                                        showInstallerSheet = true
-                                    }
-                                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
-                                    Button("Reveal in Finder") {
-                                        NSWorkspace.shared.activateFileViewerSelecting([appSupportDir])
-                                    }
-                                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
-                                }
-                            }
-                        }
-                    }
-                }
             }
             .padding(24)
         }
         .sheet(item: $editingIDE) { ide in
             IDEEditorSheet(store: store, ide: ide)
-        }
-        .sheet(isPresented: $showInstallerSheet) {
-            InstallerView(store: store)
         }
         .confirmationDialog("Restore from Backup?", isPresented: $showRestoreConfirm, titleVisibility: .visible) {
             Button("Restore & Replace Current Data", role: .destructive) {
