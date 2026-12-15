@@ -115,7 +115,7 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
   })();
 
   return (
-    <div>
+    <div style={{ marginBottom: "1.75rem" }}>
       {/* Primary Auto-Detected Download CTA */}
       <div className="hero-cta">
         <a href={primaryCTA.href} className="btn btn-primary">

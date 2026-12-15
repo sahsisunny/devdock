@@ -31,10 +31,10 @@ export function SiteHeader({ dmgUrl }: { dmgUrl: string }) {
           >
             GitHub
           </a>
-          <a href={dmgUrl} className="btn btn-primary btn-sm">
+          <Link href="/download" className="btn btn-primary btn-sm">
             <Download size={15} aria-hidden="true" />
-            <span>Download DMG</span>
-          </a>
+            <span>Download</span>
+          </Link>
         </div>
       </div>
     </header>
@@ -51,7 +51,7 @@ export function SiteFooter() {
             <span>DevDock</span>
           </div>
           <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--text-muted)" }}>
-            Native macOS Developer Workspace &amp; Project Command Center.
+            Developer Workspace &amp; Project Command Center for macOS, Windows &amp; Linux.
             <br />
             Built by{" "}
             <a
