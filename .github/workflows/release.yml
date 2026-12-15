@@ -151,6 +151,10 @@ jobs:
         shell: bash
         run: npm version "${{ needs.meta.outputs.version }}" --no-git-tag-version --allow-same-version
 
+      - name: Install Linux packaging tools (bsdtar for .pacman)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+
       - name: Build & Package
         run: ${{ matrix.cmd }}
 
