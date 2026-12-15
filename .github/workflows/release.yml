@@ -1,0 +1,91 @@
+name: Release DevDock DMG
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'VERSION'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.1)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version & tag
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ github.event.inputs.version }}" ]]; then
+            VER="${{ github.event.inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="$(tr -d '[:space:]' < VERSION)"
+          fi
+          TAG="v${VER}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          # Skip if tag already exists on a main branch push
+          if [[ "${GITHUB_REF}" == "refs/heads/main" ]] && git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Swift tests
+        if: steps.meta.outputs.exists != 'true'
+        run: swift test
+
+      - name: Build & sign DevDock.app
+        if: steps.meta.outputs.exists != 'true'
+        env:
+          CODESIGN_IDENTITY: "-"
+        run: |
+          chmod +x scripts/build-app.sh scripts/package-dmg.sh
+          ./scripts/build-app.sh release "${{ steps.meta.outputs.version }}" "${{ github.run_number }}"
+
+      - name: Package DMG, ZIP & Checksums
+        if: steps.meta.outputs.exists != 'true'
+        run: |
+          VER="${{ steps.meta.outputs.version }}"
+          ./scripts/package-dmg.sh "${VER}"
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent DevDock.app "DevDock-${VER}-macOS.zip"
+          shasum -a 256 "DevDock-${VER}.dmg" "DevDock-${VER}-macOS.zip" > "SHA256SUMS.txt"
+
+      - name: Generate Release Notes
+        if: steps.meta.outputs.exists != 'true'
+        run: |
+          chmod +x scripts/generate-release-notes.sh
+          ./scripts/generate-release-notes.sh "${{ steps.meta.outputs.version }}"
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.exists != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: DevDock ${{ steps.meta.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
+          draft: false
+          prerelease: false
+          files: |
+            dist/DevDock-${{ steps.meta.outputs.version }}.dmg
+            dist/DevDock-${{ steps.meta.outputs.version }}-macOS.zip
+            dist/SHA256SUMS.txt
