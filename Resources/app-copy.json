@@ -1,0 +1,113 @@
+{
+  "app": {
+    "name": "DevDock",
+    "subtitle": "Developer Workspace & Project Command Center for macOS",
+    "bundleId": "com.sunnysahsi.devdock",
+    "developer": "Sunny Sahsi (@sahsisunny)",
+    "copyright": "Copyright © 2026 Sunny Sahsi. All rights reserved.",
+    "links": {
+      "website": "https://sunnysahsi.com",
+      "github": "https://github.com/sahsisunny/devdock",
+      "releases": "https://github.com/sahsisunny/devdock/releases",
+      "issues": "https://github.com/sahsisunny/devdock/issues"
+    }
+  },
+  "privacy": {
+    "title": "Privacy Policy",
+    "subtitle": "Last updated December 2026 • DevDock for macOS",
+    "sections": [
+      {
+        "title": "1. Local-First Data & Zero Telemetry",
+        "body": "DevDock does not collect usage analytics, crash telemetry, device fingerprints, or behavioral tracking data. No third-party tracking SDKs are included. All profiles, project metadata, tags, custom IDE configurations, and cached repository summaries are stored locally on your Mac in SQLite."
+      },
+      {
+        "title": "2. Non-Destructive Project Indexing",
+        "body": "DevDock indexes folders and .code-workspace files that you explicitly add. Removing a project or profile from DevDock only removes its entry from the local database—your source code and directories on disk are never modified or deleted."
+      },
+      {
+        "title": "3. Credentials & Keychain Security",
+        "body": "GitHub credentials are stored securely in the macOS Keychain or read via your authenticated local gh CLI session. Access tokens are never written to plain-text logs or shared outside your device."
+      },
+      {
+        "title": "4. On-Device Intelligence",
+        "body": "Project suggestions and AI briefs run locally using Apple Foundation Models when available, or fall back to deterministic on-device heuristics. Your prompts and source code are never sent to external AI servers."
+      },
+      {
+        "title": "5. Network Access",
+        "body": "DevDock only makes outbound network requests to GitHub (api.github.com and github.com) when you connect an account or explicitly refresh repository pull requests, issues, and commits."
+      },
+      {
+        "title": "6. Your Data Controls",
+        "body": "You have full control over your local data. You can export a SQLite backup, inspect your Application Support folder, or wipe all DevDock data at any time from Settings."
+      }
+    ]
+  },
+  "legal": {
+    "title": "Terms & Licenses",
+    "subtitle": "Terms of use, copyright, and third-party acknowledgments.",
+    "sections": [
+      {
+        "title": "1. Terms of Use & Ownership",
+        "body": "Copyright © 2026 Sunny Sahsi (@sahsisunny). All rights reserved. DevDock is provided \"as is\", without warranty of any kind, express or implied. You retain 100% ownership and responsibility for all local repositories, .code-workspace files, credentials, and deployments managed through the application."
+      },
+      {
+        "title": "2. macOS Permissions",
+        "body": "File System access is used strictly to scan user-selected project folders, read .code-workspace manifests, inspect .git status, and launch your configured IDEs. Keychain access is used solely to store and retrieve personal access tokens for GitHub account switching and repository syncing."
+      },
+      {
+        "title": "3. Apple System Frameworks",
+        "body": "Built with Swift 6, SwiftUI, AppKit, Security, UniformTypeIdentifiers, and Apple FoundationModels (Apple Inc.)."
+      },
+      {
+        "title": "4. Open Source Acknowledgments",
+        "body": "Uses macOS system SQLite3 (libsqlite3, Public Domain) for local persistence, with optional integration for locally installed Git (GPLv2) and GitHub CLI gh (MIT License)."
+      }
+    ]
+  },
+  "defaults": {
+    "profiles": [
+      {
+        "name": "Personal",
+        "description": "Side projects, experiments, and personal tools",
+        "icon": "person.fill",
+        "colorHex": "#3B82F6"
+      },
+      {
+        "name": "Office",
+        "description": "Work repositories, services, and team apps",
+        "icon": "building.2.fill",
+        "colorHex": "#8B5CF6"
+      },
+      {
+        "name": "Freelance",
+        "description": "Client deliverables and consulting projects",
+        "icon": "briefcase.fill",
+        "colorHex": "#10B981"
+      },
+      {
+        "name": "Learning",
+        "description": "Courses, DSA practice, and prototypes",
+        "icon": "graduationcap.fill",
+        "colorHex": "#F59E0B"
+      }
+    ],
+    "categories": [
+      { "name": "Web Development", "icon": "globe" },
+      { "name": "Mobile Application", "icon": "iphone" },
+      { "name": "Backend / API", "icon": "server.rack" },
+      { "name": "Full Stack", "icon": "square.stack.3d.up.fill" },
+      { "name": "AI / Machine Learning", "icon": "brain.head.profile" },
+      { "name": "DSA / Learning", "icon": "function" },
+      { "name": "Automation", "icon": "gearshape.2.fill" },
+      { "name": "Other", "icon": "tag.fill" }
+    ],
+    "statuses": [
+      { "id": "idea", "name": "Idea", "icon": "lightbulb.fill", "colorHex": "#A855F7", "isArchived": false, "sortOrder": 0 },
+      { "id": "planning", "name": "Planning", "icon": "map.fill", "colorHex": "#06B6D4", "isArchived": false, "sortOrder": 1 },
+      { "id": "in_progress", "name": "In Progress", "icon": "hammer.fill", "colorHex": "#3B82F6", "isArchived": false, "sortOrder": 2 },
+      { "id": "on_hold", "name": "On Hold", "icon": "pause.circle.fill", "colorHex": "#F59E0B", "isArchived": false, "sortOrder": 3 },
+      { "id": "completed", "name": "Completed", "icon": "checkmark.seal.fill", "colorHex": "#10B981", "isArchived": false, "sortOrder": 4 },
+      { "id": "archived", "name": "Archived", "icon": "archivebox.fill", "colorHex": "#6B7280", "isArchived": true, "sortOrder": 5 }
+    ]
+  }
+}

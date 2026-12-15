@@ -133,12 +133,7 @@ public final class DevDockStore {
         }
 
         if workspaces.isEmpty {
-            let defaults: [(String, String, String, String)] = [
-                ("Personal", "Side projects, experiments, and personal tools", "person.fill", "#3B82F6"),
-                ("Office", "Work repositories, services, and team apps", "building.2.fill", "#8B5CF6"),
-                ("Freelance", "Client deliverables and consulting projects", "briefcase.fill", "#10B981"),
-                ("Learning", "Courses, DSA practice, and prototypes", "graduationcap.fill", "#F59E0B")
-            ]
+            let defaults = SharedDefaultsLoader.profiles()
             for (name, desc, icon, color) in defaults {
                 let ws = Workspace(name: name, description: desc, icon: icon, colorHex: color)
                 try database.saveWorkspace(ws)
@@ -146,16 +141,7 @@ public final class DevDockStore {
         }
 
         if categories.isEmpty {
-            let defaultCategories: [(String, String)] = [
-                ("Web Development", "globe"),
-                ("Mobile Application", "iphone"),
-                ("Backend / API", "server.rack"),
-                ("Full Stack", "square.stack.3d.up.fill"),
-                ("AI / Machine Learning", "brain.head.profile"),
-                ("DSA / Learning", "function"),
-                ("Automation", "gearshape.2.fill"),
-                ("Other", "tag.fill")
-            ]
+            let defaultCategories = SharedDefaultsLoader.categories()
             for (name, icon) in defaultCategories {
                 try database.saveCategory(ProjectCategory(name: name, icon: icon))
             }
@@ -1179,5 +1165,72 @@ public final class DevDockStore {
             }
         }
         return (seenFullNames.count, openPRs, openIssues)
+    }
+}
+
+private enum SharedDefaultsLoader {
+    private struct Payload: Decodable {
+        struct Defaults: Decodable {
+            struct Profile: Decodable {
+                let name: String
+                let description: String
+                let icon: String
+                let colorHex: String
+            }
+            struct Category: Decodable {
+                let name: String
+                let icon: String
+            }
+            let profiles: [Profile]
+            let categories: [Category]
+        }
+        let defaults: Defaults
+    }
+
+    private static func loadPayload() -> Payload? {
+        let candidates: [URL?] = [
+            Bundle.main.url(forResource: "app-copy", withExtension: "json"),
+            URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Resources/app-copy.json")
+        ]
+        for case let url? in candidates {
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode(Payload.self, from: data) {
+                return decoded
+            }
+        }
+        return nil
+    }
+
+    static func profiles() -> [(String, String, String, String)] {
+        if let list = loadPayload()?.defaults.profiles, !list.isEmpty {
+            return list.map { ($0.name, $0.description, $0.icon, $0.colorHex) }
+        }
+        return [
+            ("Personal", "Side projects, experiments, and personal tools", "person.fill", "#3B82F6"),
+            ("Office", "Work repositories, services, and team apps", "building.2.fill", "#8B5CF6"),
+            ("Freelance", "Client deliverables and consulting projects", "briefcase.fill", "#10B981"),
+            ("Learning", "Courses, DSA practice, and prototypes", "graduationcap.fill", "#F59E0B")
+        ]
+    }
+
+    static func categories() -> [(String, String)] {
+        if let list = loadPayload()?.defaults.categories, !list.isEmpty {
+            return list.map { ($0.name, $0.icon) }
+        }
+        return [
+            ("Web Development", "globe"),
+            ("Mobile Application", "iphone"),
+            ("Backend / API", "server.rack"),
+            ("Full Stack", "square.stack.3d.up.fill"),
+            ("AI / Machine Learning", "brain.head.profile"),
+            ("DSA / Learning", "function"),
+            ("Automation", "gearshape.2.fill"),
+            ("Other", "tag.fill")
+        ]
     }
 }

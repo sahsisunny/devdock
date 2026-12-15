@@ -21,37 +21,37 @@ const FEATURES = [
     icon: Layers,
     title: "Profiles & .code-workspace Support",
     description:
-      "Group projects into Personal, Office, or Freelance profiles. Attach Antigravity, Cursor, or VS Code .code-workspace files with custom icons and folder counts.",
+      "Group projects into Personal, Office, Freelance, or Learning profiles. Import Antigravity, Cursor, or VS Code .code-workspace files with custom icons and categories.",
   },
   {
     icon: FolderKanban,
     title: "Project Command Center",
     description:
-      "Per-project workspace with configurable tabs for Overview, Repositories, Pull Requests, Issues, Commits, Deployments, Links, and quick Finder/Terminal actions.",
+      "Per-project workspace with configurable tabs for Overview, Repositories, Pull Requests, Issues, Commits, Deployments, Links, and quick Folder/Terminal actions.",
   },
   {
     icon: Sparkles,
-    title: "On-Device Apple Intelligence",
+    title: "On-Device Apple Intelligence (macOS)",
     description:
-      "Suggests descriptions, categories, tags, and domain icons locally using Apple Foundation Models with deterministic heuristic fallback — zero cloud AI.",
+      "On macOS, DevDock uses Apple Foundation Models with local heuristic fallback to suggest titles, descriptions, categories, and briefs—zero cloud AI.",
   },
   {
     icon: GitBranch,
     title: "Multi-Account Git & GitHub",
     description:
-      "Detects multiple local GitHub accounts, maps defaults per Profile or project, and switches active `gh` CLI context automatically when launching.",
+      "Detects local GitHub CLI accounts and PATs, maps defaults per Profile or project, and inspects local Git branches, remotes, and uncommitted changes.",
   },
   {
     icon: Laptop,
-    title: "Smart IDE Launcher & Shortcuts",
+    title: "Smart Cross-Platform IDE Launcher",
     description:
-      "Auto-detects Antigravity, Cursor, VS Code, Xcode, Android Studio, and custom editors, and builds portable .app shortcuts for your Dock or Desktop.",
+      "Auto-detects Antigravity IDE, Cursor, VS Code, Zed, WebStorm, IntelliJ IDEA, Android Studio, Xcode (macOS), and custom editors across macOS, Windows, and Linux.",
   },
   {
     icon: HardDrive,
     title: "Local Folder Organization & Backups",
     description:
-      "Optionally organize profile folders into one root directory, customize Categories & Statuses, and export or restore full SQLite database backups.",
+      "Organize profile folders under one unified projects root, customize Categories & Statuses, and create or restore portable local backups anytime.",
   },
 ];
 
@@ -60,44 +60,44 @@ const HOW_IT_WORKS = [
     step: "01",
     title: "Local-First Workspace Indexing",
     detail:
-      "DevDock indexes your local project directories and .code-workspace manifests inside SQLite at ~/Library/Application Support/DevDock without modifying or deleting your code.",
+      "DevDock stores your profiles, project metadata, and .code-workspace mappings locally in DevDock Application Data without ever modifying or deleting your source files.",
   },
   {
     step: "02",
-    title: "Smart IDE & Shortcut Launching",
+    title: "Smart IDE Launching",
     detail:
-      "Detects installed editors automatically and launches any project or workspace in your preferred IDE — or generates standalone .app shortcuts.",
+      "Detects installed editors on macOS, Windows, and Linux automatically and opens any project directory in your preferred IDE with one click.",
   },
   {
     step: "03",
     title: "Multi-Account Git & GitHub Sync",
     detail:
-      "Maps personal and work GitHub accounts per Profile or project, switches `gh` CLI credentials on launch, and fetches PRs, issues, and commits on demand.",
+      "Maps personal and work GitHub accounts per Profile or project and fetches pull requests, issues, and commits on demand.",
   },
   {
     step: "04",
-    title: "On-Device Apple Intelligence",
+    title: "Native macOS + Cross-Platform Desktop",
     detail:
-      "Runs Apple Foundation Models locally on macOS 26+ (or local heuristics on macOS 14+) so your code, prompts, and metadata never leave your Mac.",
+      "macOS runs the native Swift 6 & SwiftUI app with Apple Intelligence, while Windows and Linux run the matching Electron desktop app.",
   },
 ];
 
 const FAQS = [
   {
     q: "Does DevDock upload my code or send telemetry?",
-    a: "No. DevDock has zero telemetry, zero analytics, and zero third-party tracking SDKs. All workspace metadata is stored locally in SQLite, and AI suggestions run on-device.",
+    a: "No. DevDock has zero telemetry, zero analytics, and zero third-party tracking SDKs. All workspace metadata is stored locally on your machine.",
   },
   {
     q: "Will deleting a project in DevDock delete my files on disk?",
-    a: "Never. Removing a project or profile from DevDock only removes its index entry from the local SQLite database. Your source code and folders remain untouched.",
+    a: "Never. Removing a project or profile from DevDock only removes its index entry from the local store. Your source code and folders remain untouched.",
   },
   {
-    q: "Why does macOS Gatekeeper show a prompt on first launch?",
-    a: "Community releases are ad-hoc signed rather than Apple-notarized. Right-click DevDock.app → Open, use System Settings → Privacy & Security → Open Anyway, or run `xattr -cr /Applications/DevDock.app`.",
+    q: "What is the difference between the macOS and Windows / Linux editions?",
+    a: "macOS runs our native Swift 6 & SwiftUI app (including Apple Foundation Models on-device AI). Windows and Linux run our Electron desktop app with matching Profiles, Categories, Statuses, Command Center, and IDE launching—without Apple-only AI features.",
   },
   {
-    q: "Which macOS versions and IDEs are supported?",
-    a: "DevDock requires macOS 14+ (Apple Silicon & Universal; macOS 26+ recommended for on-device Apple Intelligence). It auto-detects Antigravity, Cursor, VS Code, Xcode, Android Studio, and custom editors.",
+    q: "Which operating systems and IDEs are supported?",
+    a: "DevDock supports macOS 14+ (Apple Silicon & Universal), Windows 10/11 (x64 & arm64), and Linux (AppImage, .deb, .rpm, .tar.gz). It auto-detects Antigravity IDE, Cursor, VS Code, Zed, WebStorm, IntelliJ IDEA, Android Studio, Xcode (macOS), and custom editors.",
   },
 ];
 
@@ -111,13 +111,13 @@ export default async function HomePage() {
         "@type": "SoftwareApplication",
         name: "DevDock",
         applicationCategory: "DeveloperApplication",
-        operatingSystem: "macOS 14.0+",
+        operatingSystem: "macOS 14.0+, Windows 10+, Linux",
         softwareVersion: release.version,
         url: SITE_URL,
         downloadUrl: release.dmgUrl,
         screenshot: `${SITE_URL}/screenshots/devdock-overview.png`,
         description:
-          "Native macOS Developer Workspace & Project Command Center built with Swift 6, SwiftUI, SQLite, and on-device Apple Intelligence.",
+          "Local-first Developer Workspace & Project Command Center for macOS (Swift 6 & SwiftUI), Windows, and Linux.",
         offers: {
           "@type": "Offer",
           price: "0",
@@ -164,7 +164,7 @@ export default async function HomePage() {
               </span>
               <span className="pill">
                 <Cpu size={14} aria-hidden="true" />
-                Swift 6 · SwiftUI · Apple Intelligence
+                macOS (Swift) · Windows · Linux
               </span>
               <span className="pill">
                 <ShieldCheck size={14} aria-hidden="true" />
@@ -172,21 +172,21 @@ export default async function HomePage() {
               </span>
             </div>
 
-            <h1>Your macOS Developer Command Center</h1>
+            <h1>Your Developer Workspace Command Center</h1>
             <p className="hero-sub">
               Organize local projects, <code>.code-workspace</code> files, multi-account GitHub
-              repositories, and preferred IDEs into clean Profiles — without ever touching or
-              deleting your code.
+              repositories, and preferred IDEs into clean Profiles — built natively in Swift for
+              macOS, and available across Windows and Linux.
             </p>
 
             <div className="hero-cta">
               <a href={release.dmgUrl} className="btn btn-primary">
                 <Download size={17} aria-hidden="true" />
-                <span>Download DMG ({release.tag})</span>
+                <span>Download for macOS ({release.tag})</span>
               </a>
-              <a href={release.zipUrl} className="btn btn-secondary">
-                <span>Portable ZIP</span>
-              </a>
+              <Link href="/download" className="btn btn-secondary">
+                <span>Windows &amp; Linux Downloads</span>
+              </Link>
               <a
                 href={REPO_LINKS.github}
                 target="_blank"
@@ -198,17 +198,16 @@ export default async function HomePage() {
             </div>
 
             <p className="hero-meta">
-              macOS 14+ (Apple Silicon &amp; Universal) · {release.dmgSizeLabel} ·{" "}
+              macOS 14+ · Windows 10/11 · Linux (AppImage, .deb, .rpm) ·{" "}
               <a href={release.checksumsUrl} style={{ textDecoration: "underline" }}>
                 SHA256 Checksums
-              </a>{" "}
-              · Gatekeeper: <code>xattr -cr /Applications/DevDock.app</code>
+              </a>
             </p>
 
             <div className="screenshot-frame">
               <img
                 src="/screenshots/devdock-overview.png"
-                alt="DevDock macOS workspace showing sidebar profiles, project cards, and command center"
+                alt="DevDock workspace showing sidebar profiles, project cards, and command center"
                 width={1440}
                 height={900}
                 fetchPriority="high"
@@ -253,8 +252,8 @@ export default async function HomePage() {
               <span className="section-kicker">Architecture</span>
               <h2>How DevDock works under the hood</h2>
               <p>
-                Native AppKit &amp; SwiftUI performance backed by local SQLite, macOS Keychain, and
-                on-device Apple Foundation Models.
+                Native AppKit &amp; SwiftUI on macOS with on-device Apple Intelligence, and a
+                matching Electron desktop experience on Windows and Linux.
               </p>
             </div>
 
@@ -288,8 +287,8 @@ export default async function HomePage() {
               <span className="section-kicker">Walkthrough</span>
               <h2>See DevDock in action</h2>
               <p>
-                Watch the AI-narrated walkthrough covering Profiles, Project Command Center, IDE
-                shortcuts, and on-device Apple Intelligence.
+                Watch the walkthrough covering Profiles, Project Command Center, IDE launching, and
+                local workspace organization.
               </p>
             </div>
 
@@ -298,7 +297,7 @@ export default async function HomePage() {
                 controls
                 preload="metadata"
                 poster="/screenshots/devdock-overview.png"
-                aria-label="DevDock macOS app walkthrough video"
+                aria-label="DevDock app walkthrough video"
               >
                 <source src="/demo/devdock-demo.mp4" type="video/mp4" />
               </video>
@@ -311,46 +310,67 @@ export default async function HomePage() {
           <div className="container">
             <div className="section-header">
               <span className="section-kicker">Download</span>
-              <h2>Install DevDock {release.tag} on macOS</h2>
+              <h2>Install DevDock {release.tag}</h2>
               <p>
-                Published {release.publishedAt}. Grab the styled Retina DMG, portable ZIP archive, or
-                build directly from source with Swift 6.
+                Published {release.publishedAt}. Available natively for macOS and packaged for
+                Windows and Linux distributions.
               </p>
             </div>
 
-            <div className="grid-2">
+            <div className="grid-3">
               <article className="card">
-                <h3>Prebuilt macOS Release ({release.tag})</h3>
+                <h3>macOS (Native Swift)</h3>
                 <p style={{ marginBottom: "1rem" }}>
-                  Includes native Apple Silicon &amp; Universal binary with on-device Apple
-                  Intelligence support on macOS 26+ and heuristic fallback on macOS 14+.
+                  Apple Silicon &amp; Universal binary with SwiftUI, Keychain, and on-device Apple
+                  Intelligence.
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
                   <a href={release.dmgUrl} className="btn btn-primary btn-sm">
                     <Download size={15} aria-hidden="true" />
-                    <span>DevDock-{release.version}.dmg</span>
+                    <span>DMG ({release.dmgSizeLabel})</span>
                   </a>
                   <a href={release.zipUrl} className="btn btn-secondary btn-sm">
-                    <span>DevDock-{release.version}-macOS.zip</span>
+                    <span>Portable ZIP</span>
                   </a>
-                  <a href={release.checksumsUrl} className="btn btn-secondary btn-sm">
-                    <span>SHA256SUMS.txt</span>
-                  </a>
-                  <Link href="/download" className="btn btn-secondary btn-sm">
-                    <span>Install Guide</span>
-                  </Link>
                 </div>
               </article>
 
               <article className="card">
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.45rem" }}>
-                  <Terminal size={18} aria-hidden="true" style={{ color: "var(--accent)" }} />
-                  <h3 style={{ margin: 0 }}>Build from Source</h3>
+                <h3>Windows (x64 &amp; arm64)</h3>
+                <p style={{ marginBottom: "1rem" }}>
+                  NSIS installer and standalone portable executable for Windows 10 and Windows 11.
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
+                  <a href={release.winSetupUrl} className="btn btn-primary btn-sm">
+                    <Download size={15} aria-hidden="true" />
+                    <span>Installer (.exe)</span>
+                  </a>
+                  <a href={release.winPortableUrl} className="btn btn-secondary btn-sm">
+                    <span>Portable (.exe)</span>
+                  </a>
                 </div>
-                <p>Requires macOS 14+ and Swift 6 / Xcode 16+.</p>
-                <pre className="code-box">
-                  <code>{`git clone https://github.com/sahsisunny/devdock.git\ncd devdock\nswift build && swift test\n./scripts/build-app.sh release ${release.version} 1`}</code>
-                </pre>
+              </article>
+
+              <article className="card">
+                <h3>Linux Distributions</h3>
+                <p style={{ marginBottom: "1rem" }}>
+                  AppImage, Debian/Ubuntu (.deb), Fedora/RHEL (.rpm), and tar.gz archives.
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
+                  <a href={release.linuxAppImageUrl} className="btn btn-primary btn-sm">
+                    <Download size={15} aria-hidden="true" />
+                    <span>AppImage</span>
+                  </a>
+                  <a href={release.linuxDebUrl} className="btn btn-secondary btn-sm">
+                    <span>.deb</span>
+                  </a>
+                  <a href={release.linuxRpmUrl} className="btn btn-secondary btn-sm">
+                    <span>.rpm</span>
+                  </a>
+                  <Link href="/download" className="btn btn-secondary btn-sm">
+                    <span>All Downloads</span>
+                  </Link>
+                </div>
               </article>
             </div>
           </div>

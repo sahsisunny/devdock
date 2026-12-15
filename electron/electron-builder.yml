@@ -1,0 +1,53 @@
+appId: com.sunnysahsi.devdock
+productName: DevDock
+copyright: Copyright © 2026 Sunny Sahsi (@sahsisunny)
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+extraResources:
+  - from: ../Resources/app-copy.json
+    to: app-copy.json
+win:
+  icon: ../Resources/AppIcon-1024.png
+  artifactName: DevDock-${version}-win-${arch}.${ext}
+  target:
+    - target: nsis
+      arch:
+        - x64
+        - arm64
+    - target: portable
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: DevDock-${version}-win-${arch}-setup.${ext}
+portable:
+  artifactName: DevDock-${version}-win-${arch}-portable.${ext}
+linux:
+  category: Development
+  icon: ../Resources/AppIcon-1024.png
+  maintainer: Sunny Sahsi <sunny@sunnysahsi.com>
+  artifactName: DevDock-${version}-linux-${arch}.${ext}
+  target:
+    - target: AppImage
+      arch:
+        - x64
+        - arm64
+    - target: deb
+      arch:
+        - x64
+        - arm64
+    - target: rpm
+      arch:
+        - x64
+    - target: tar.gz
+      arch:
+        - x64

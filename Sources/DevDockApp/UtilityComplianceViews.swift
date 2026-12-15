@@ -2,6 +2,81 @@ import AppKit
 import DevDockCore
 import SwiftUI
 
+// MARK: - Shared App Copy (Single Source of Truth)
+
+private struct SharedAppCopy: Decodable {
+    struct AppMeta: Decodable {
+        struct Links: Decodable {
+            let website: String
+            let github: String
+            let releases: String
+            let issues: String
+        }
+        let name: String
+        let subtitle: String
+        let bundleId: String
+        let developer: String
+        let copyright: String
+        let links: Links
+    }
+
+    struct DocumentPage: Decodable {
+        struct Section: Decodable {
+            let title: String
+            let body: String
+        }
+        let title: String
+        let subtitle: String
+        let sections: [Section]
+    }
+
+    let app: AppMeta
+    let privacy: DocumentPage
+    let legal: DocumentPage
+
+    static let shared: SharedAppCopy = {
+        let candidates: [URL?] = [
+            Bundle.main.url(forResource: "app-copy", withExtension: "json"),
+            URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Resources/app-copy.json")
+        ]
+        for case let url? in candidates {
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode(SharedAppCopy.self, from: data) {
+                return decoded
+            }
+        }
+        return SharedAppCopy(
+            app: AppMeta(
+                name: "DevDock",
+                subtitle: "Developer Workspace & Project Command Center for macOS",
+                bundleId: "com.sunnysahsi.devdock",
+                developer: "Sunny Sahsi (@sahsisunny)",
+                copyright: "Copyright © 2026 Sunny Sahsi. All rights reserved.",
+                links: AppMeta.Links(
+                    website: "https://sunnysahsi.com",
+                    github: "https://github.com/sahsisunny/devdock",
+                    releases: "https://github.com/sahsisunny/devdock/releases",
+                    issues: "https://github.com/sahsisunny/devdock/issues"
+                )
+            ),
+            privacy: DocumentPage(
+                title: "Privacy Policy",
+                subtitle: "Last updated December 2026 • DevDock for macOS",
+                sections: []
+            ),
+            legal: DocumentPage(
+                title: "Terms & Licenses",
+                subtitle: "Terms of use, copyright, and third-party acknowledgments.",
+                sections: []
+            )
+        )
+    }()
+}
+
 // MARK: - About DevDock
 
 struct AboutDevDockView: View {
@@ -55,7 +130,7 @@ struct AboutDevDockView: View {
                     }
 
                     VStack(spacing: 6) {
-                        Text("DevDock")
+                        Text(SharedAppCopy.shared.app.name)
                             .font(.system(size: 26, weight: .bold, design: .rounded))
 
                         Text("Version \(shortVersion) (\(buildNumber))")
@@ -65,7 +140,7 @@ struct AboutDevDockView: View {
                             .padding(.vertical, 3)
                             .background(Color.primary.opacity(0.06), in: Capsule())
 
-                        Text("Developer Workspace & Project Command Center for macOS")
+                        Text(SharedAppCopy.shared.app.subtitle)
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -76,7 +151,7 @@ struct AboutDevDockView: View {
 
                 SurfaceCard(padding: 18) {
                     VStack(spacing: 12) {
-                        AboutDetailRow(label: "Developer", value: "Sunny Sahsi (@sahsisunny)")
+                        AboutDetailRow(label: "Developer", value: SharedAppCopy.shared.app.developer)
                         Divider().opacity(0.45)
                         AboutDetailRow(
                             label: "Intelligence",
@@ -87,7 +162,7 @@ struct AboutDevDockView: View {
                         Divider().opacity(0.45)
                         AboutDetailRow(
                             label: "Bundle ID",
-                            value: Bundle.main.bundleIdentifier ?? "com.sunnysahsi.devdock",
+                            value: Bundle.main.bundleIdentifier ?? SharedAppCopy.shared.app.bundleId,
                             isMonospaced: true
                         )
                     }
@@ -95,13 +170,13 @@ struct AboutDevDockView: View {
                 .frame(maxWidth: 480)
 
                 HStack(spacing: 18) {
-                    AboutExternalLink(title: "Website", systemImage: "globe", urlString: "https://sunnysahsi.com")
-                    AboutExternalLink(title: "GitHub", systemImage: "chevron.left.forwardslash.chevron.right", urlString: "https://github.com/sahsisunny/devdock")
-                    AboutExternalLink(title: "Releases", systemImage: "shippingbox", urlString: "https://github.com/sahsisunny/devdock/releases")
-                    AboutExternalLink(title: "Report Issue", systemImage: "exclamationmark.bubble", urlString: "https://github.com/sahsisunny/devdock/issues")
+                    AboutExternalLink(title: "Website", systemImage: "globe", urlString: SharedAppCopy.shared.app.links.website)
+                    AboutExternalLink(title: "GitHub", systemImage: "chevron.left.forwardslash.chevron.right", urlString: SharedAppCopy.shared.app.links.github)
+                    AboutExternalLink(title: "Releases", systemImage: "shippingbox", urlString: SharedAppCopy.shared.app.links.releases)
+                    AboutExternalLink(title: "Report Issue", systemImage: "exclamationmark.bubble", urlString: SharedAppCopy.shared.app.links.issues)
                 }
 
-                Text("Copyright © 2026 Sunny Sahsi. All rights reserved.")
+                Text(SharedAppCopy.shared.app.copyright)
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
@@ -151,58 +226,27 @@ private struct AboutExternalLink: View {
 // MARK: - Privacy & Compliance
 
 struct PrivacyAndComplianceView: View {
+    private let page = SharedAppCopy.shared.privacy
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Privacy Policy")
+                    Text(page.title)
                         .font(.system(size: 26, weight: .bold, design: .rounded))
-                    Text("Last updated December 2026 • DevDock for macOS")
+                    Text(page.subtitle)
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
 
                 SurfaceCard(padding: 24) {
                     VStack(alignment: .leading, spacing: 20) {
-                        DocumentSection(
-                            title: "1. Local-First Data & Zero Telemetry",
-                            body: "DevDock does not collect usage analytics, crash telemetry, device fingerprints, or behavioral tracking data. No third-party tracking SDKs are included. All profiles, project metadata, tags, custom IDE configurations, and cached repository summaries are stored locally on your Mac in SQLite."
-                        )
-
-                        Divider().opacity(0.45)
-
-                        DocumentSection(
-                            title: "2. Non-Destructive Project Indexing",
-                            body: "DevDock indexes folders and .code-workspace files that you explicitly add. Removing a project or profile from DevDock only removes its entry from the local database—your source code and directories on disk are never modified or deleted."
-                        )
-
-                        Divider().opacity(0.45)
-
-                        DocumentSection(
-                            title: "3. Credentials & Keychain Security",
-                            body: "GitHub credentials are stored securely in the macOS Keychain or read via your authenticated local gh CLI session. Access tokens are never written to plain-text logs or shared outside your device."
-                        )
-
-                        Divider().opacity(0.45)
-
-                        DocumentSection(
-                            title: "4. On-Device Intelligence",
-                            body: "Project suggestions and AI briefs run locally using Apple Foundation Models when available, or fall back to deterministic on-device heuristics. Your prompts and source code are never sent to external AI servers."
-                        )
-
-                        Divider().opacity(0.45)
-
-                        DocumentSection(
-                            title: "5. Network Access",
-                            body: "DevDock only makes outbound network requests to GitHub (api.github.com and github.com) when you connect an account or explicitly refresh repository pull requests, issues, and commits."
-                        )
-
-                        Divider().opacity(0.45)
-
-                        DocumentSection(
-                            title: "6. Your Data Controls",
-                            body: "You have full control over your local data. You can export a SQLite backup, inspect your Application Support folder, or wipe all DevDock data at any time from Settings."
-                        )
+                        ForEach(Array(page.sections.enumerated()), id: \.offset) { index, section in
+                            if index > 0 {
+                                Divider().opacity(0.45)
+                            }
+                            DocumentSection(title: section.title, body: section.body)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -218,44 +262,27 @@ struct PrivacyAndComplianceView: View {
 // MARK: - Licenses & Terms
 
 struct LegalAndLicensesView: View {
+    private let page = SharedAppCopy.shared.legal
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Terms & Licenses")
+                    Text(page.title)
                         .font(.system(size: 26, weight: .bold, design: .rounded))
-                    Text("Terms of use, copyright, and third-party acknowledgments.")
+                    Text(page.subtitle)
                         .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
                 }
 
                 SurfaceCard(padding: 24) {
                     VStack(alignment: .leading, spacing: 20) {
-                        DocumentSection(
-                            title: "1. Terms of Use & Ownership",
-                            body: "Copyright © 2026 Sunny Sahsi (@sahsisunny). All rights reserved. DevDock is provided \"as is\", without warranty of any kind, express or implied. You retain 100% ownership and responsibility for all local repositories, .code-workspace files, credentials, and deployments managed through the application."
-                        )
-
-                        Divider().opacity(0.45)
-
-                        DocumentSection(
-                            title: "2. macOS Permissions",
-                            body: "File System access is used strictly to scan user-selected project folders, read .code-workspace manifests, inspect .git status, and launch your configured IDEs. Keychain access is used solely to store and retrieve personal access tokens for GitHub account switching and repository syncing."
-                        )
-
-                        Divider().opacity(0.45)
-
-                        DocumentSection(
-                            title: "3. Apple System Frameworks",
-                            body: "Built with Swift 6, SwiftUI, AppKit, Security, UniformTypeIdentifiers, and Apple FoundationModels (Apple Inc.)."
-                        )
-
-                        Divider().opacity(0.45)
-
-                        DocumentSection(
-                            title: "4. Open Source Acknowledgments",
-                            body: "Uses macOS system SQLite3 (libsqlite3, Public Domain) for local persistence, with optional integration for locally installed Git (GPLv2) and GitHub CLI gh (MIT License)."
-                        )
+                        ForEach(Array(page.sections.enumerated()), id: \.offset) { index, section in
+                            if index > 0 {
+                                Divider().opacity(0.45)
+                            }
+                            DocumentSection(title: section.title, body: section.body)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

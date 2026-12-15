@@ -7,19 +7,44 @@ export interface ReleaseInfo {
   dmgSizeLabel: string;
   zipUrl: string;
   zipSizeLabel: string;
+  winSetupUrl: string;
+  winSetupSizeLabel: string;
+  winPortableUrl: string;
+  winPortableSizeLabel: string;
+  linuxAppImageUrl: string;
+  linuxAppImageSizeLabel: string;
+  linuxDebUrl: string;
+  linuxDebSizeLabel: string;
+  linuxRpmUrl: string;
+  linuxRpmSizeLabel: string;
+  linuxTarUrl: string;
   checksumsUrl: string;
 }
 
+const FALLBACK_VERSION = "1.0.3";
+const FALLBACK_TAG = `v${FALLBACK_VERSION}`;
+
 const FALLBACK_RELEASE: ReleaseInfo = {
-  version: "1.0.0",
-  tag: "v1.0.0",
+  version: FALLBACK_VERSION,
+  tag: FALLBACK_TAG,
   publishedAt: "2026-12-15",
-  releaseUrl: "https://github.com/sahsisunny/devdock/releases/tag/v1.0.0",
-  dmgUrl: "https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0.dmg",
+  releaseUrl: `https://github.com/sahsisunny/devdock/releases/tag/${FALLBACK_TAG}`,
+  dmgUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}.dmg`,
   dmgSizeLabel: "DMG Installer",
-  zipUrl: "https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-macOS.zip",
+  zipUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-macOS.zip`,
   zipSizeLabel: "Portable ZIP",
-  checksumsUrl: "https://github.com/sahsisunny/devdock/releases/download/v1.0.0/SHA256SUMS.txt",
+  winSetupUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-win-x64-setup.exe`,
+  winSetupSizeLabel: "Installer (.exe)",
+  winPortableUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-win-x64-portable.exe`,
+  winPortableSizeLabel: "Portable (.exe)",
+  linuxAppImageUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x86_64.AppImage`,
+  linuxAppImageSizeLabel: "AppImage",
+  linuxDebUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-amd64.deb`,
+  linuxDebSizeLabel: ".deb (Debian/Ubuntu)",
+  linuxRpmUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x86_64.rpm`,
+  linuxRpmSizeLabel: ".rpm (Fedora/RHEL)",
+  linuxTarUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x64.tar.gz`,
+  checksumsUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/SHA256SUMS.txt`,
 };
 
 function formatMB(bytes?: number): string | null {
@@ -53,7 +78,13 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
     const assets = data.assets ?? [];
 
     const dmgAsset = assets.find((a) => a.name.endsWith(".dmg"));
-    const zipAsset = assets.find((a) => a.name.endsWith(".zip"));
+    const macZipAsset = assets.find((a) => a.name.endsWith("-macOS.zip") || (a.name.endsWith(".zip") && !a.name.includes("win")));
+    const winSetupAsset = assets.find((a) => a.name.endsWith("-setup.exe") || (a.name.endsWith(".exe") && !a.name.includes("portable")));
+    const winPortableAsset = assets.find((a) => a.name.includes("portable") && a.name.endsWith(".exe"));
+    const appImageAsset = assets.find((a) => a.name.endsWith(".AppImage"));
+    const debAsset = assets.find((a) => a.name.endsWith(".deb"));
+    const rpmAsset = assets.find((a) => a.name.endsWith(".rpm"));
+    const tarAsset = assets.find((a) => a.name.endsWith(".tar.gz"));
     const sumAsset = assets.find((a) => a.name.includes("SHA256SUMS"));
 
     return {
@@ -63,8 +94,19 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
       releaseUrl: data.html_url ?? FALLBACK_RELEASE.releaseUrl,
       dmgUrl: dmgAsset?.browser_download_url ?? FALLBACK_RELEASE.dmgUrl,
       dmgSizeLabel: formatMB(dmgAsset?.size) ?? FALLBACK_RELEASE.dmgSizeLabel,
-      zipUrl: zipAsset?.browser_download_url ?? FALLBACK_RELEASE.zipUrl,
-      zipSizeLabel: formatMB(zipAsset?.size) ?? FALLBACK_RELEASE.zipSizeLabel,
+      zipUrl: macZipAsset?.browser_download_url ?? FALLBACK_RELEASE.zipUrl,
+      zipSizeLabel: formatMB(macZipAsset?.size) ?? FALLBACK_RELEASE.zipSizeLabel,
+      winSetupUrl: winSetupAsset?.browser_download_url ?? FALLBACK_RELEASE.winSetupUrl,
+      winSetupSizeLabel: formatMB(winSetupAsset?.size) ?? FALLBACK_RELEASE.winSetupSizeLabel,
+      winPortableUrl: winPortableAsset?.browser_download_url ?? FALLBACK_RELEASE.winPortableUrl,
+      winPortableSizeLabel: formatMB(winPortableAsset?.size) ?? FALLBACK_RELEASE.winPortableSizeLabel,
+      linuxAppImageUrl: appImageAsset?.browser_download_url ?? FALLBACK_RELEASE.linuxAppImageUrl,
+      linuxAppImageSizeLabel: formatMB(appImageAsset?.size) ?? FALLBACK_RELEASE.linuxAppImageSizeLabel,
+      linuxDebUrl: debAsset?.browser_download_url ?? FALLBACK_RELEASE.linuxDebUrl,
+      linuxDebSizeLabel: formatMB(debAsset?.size) ?? FALLBACK_RELEASE.linuxDebSizeLabel,
+      linuxRpmUrl: rpmAsset?.browser_download_url ?? FALLBACK_RELEASE.linuxRpmUrl,
+      linuxRpmSizeLabel: formatMB(rpmAsset?.size) ?? FALLBACK_RELEASE.linuxRpmSizeLabel,
+      linuxTarUrl: tarAsset?.browser_download_url ?? FALLBACK_RELEASE.linuxTarUrl,
       checksumsUrl: sumAsset?.browser_download_url ?? FALLBACK_RELEASE.checksumsUrl,
     };
   } catch {

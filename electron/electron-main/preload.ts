@@ -1,0 +1,34 @@
+import { contextBridge, ipcRenderer } from "electron";
+import type { AppearanceMode, DevDockBridge, DevDockData } from "../src/types";
+
+const api: DevDockBridge = {
+  platform: process.platform,
+  appVersion: ipcRenderer.sendSync("devdock:get-version") as string,
+  dataPath: ipcRenderer.sendSync("devdock:get-data-path") as string,
+  loadData: () => ipcRenderer.invoke("devdock:load-data"),
+  saveData: (data: DevDockData) => ipcRenderer.invoke("devdock:save-data", data),
+  setAppearance: (mode: AppearanceMode) => ipcRenderer.invoke("devdock:set-appearance", mode),
+  detectIDEs: () => ipcRenderer.invoke("devdock:detect-ides"),
+  detectGitHubAccounts: () => ipcRenderer.invoke("devdock:detect-github-accounts"),
+  getLocalGitUser: () => ipcRenderer.invoke("devdock:get-local-git-user"),
+  verifyGitHubToken: (token: string) => ipcRenderer.invoke("devdock:verify-github-token", token),
+  launchProject: (directory: string, ideId?: string) =>
+    ipcRenderer.invoke("devdock:launch-project", directory, ideId),
+  openFolder: (directory: string) => ipcRenderer.invoke("devdock:open-folder", directory),
+  revealFile: (filePath: string) => ipcRenderer.invoke("devdock:reveal-file", filePath),
+  openTerminal: (directory: string) => ipcRenderer.invoke("devdock:open-terminal", directory),
+  pickDirectory: () => ipcRenderer.invoke("devdock:pick-directory"),
+  pickExecutable: () => ipcRenderer.invoke("devdock:pick-executable"),
+  pickCodeWorkspace: () => ipcRenderer.invoke("devdock:pick-code-workspace"),
+  inspectGit: (directory: string) => ipcRenderer.invoke("devdock:inspect-git", directory),
+  fetchGitHubRepoData: (fullName: string) =>
+    ipcRenderer.invoke("devdock:fetch-github-repo-data", fullName),
+  openExternal: (url: string) => ipcRenderer.invoke("devdock:open-external", url),
+  exportBackup: (data: DevDockData) => ipcRenderer.invoke("devdock:export-backup", data),
+  importBackup: () => ipcRenderer.invoke("devdock:import-backup"),
+  moveDirectory: (fromDir: string, toDir: string) =>
+    ipcRenderer.invoke("devdock:move-directory", fromDir, toDir),
+  resetAllData: () => ipcRenderer.invoke("devdock:reset-all-data")
+};
+
+contextBridge.exposeInMainWorld("devdock", api);
