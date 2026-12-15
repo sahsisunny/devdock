@@ -92,6 +92,16 @@ for pillRect in [
     pill.fill()
 }
 
+// Clean frosted pill backdrops under Finder's black icon labels so they read crisply
+for pillRect in [
+    NSRect(x: 185 - 52, y: 98, width: 104, height: 24),
+    NSRect(x: 475 - 58, y: 98, width: 116, height: 24)
+] {
+    let pill = NSBezierPath(roundedRect: pillRect, xRadius: 12, yRadius: 12)
+    NSColor.white.withAlphaComponent(0.92).setFill()
+    pill.fill()
+}
+
 // Center arrow between (185, 195) and (475, 195)
 let arrowY: CGFloat = 195
 let arrowPath = NSBezierPath()
