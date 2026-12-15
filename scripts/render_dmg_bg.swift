@@ -62,19 +62,31 @@ let titleAttrs: [NSAttributedString.Key: Any] = [
 ]
 let title = NSAttributedString(string: "DevDock", attributes: titleAttrs)
 let titleSize = title.size()
-title.draw(at: NSPoint(x: (width - titleSize.width) / 2, y: 344))
+title.draw(at: NSPoint(x: (width - titleSize.width) / 2, y: 356))
 
-// Subtitle
+// Subtitle line 1
 let subAttrs: [NSAttributedString.Key: Any] = [
     .font: NSFont.systemFont(ofSize: 13, weight: .regular),
-    .foregroundColor: NSColor.white.withAlphaComponent(0.62)
+    .foregroundColor: NSColor.white.withAlphaComponent(0.70)
 ]
 let subtitle = NSAttributedString(string: "Drag DevDock into Applications to install", attributes: subAttrs)
 let subSize = subtitle.size()
-subtitle.draw(at: NSPoint(x: (width - subSize.width) / 2, y: 320))
+subtitle.draw(at: NSPoint(x: (width - subSize.width) / 2, y: 330))
+
+// Subtitle line 2
+let sub2Attrs: [NSAttributedString.Key: Any] = [
+    .font: NSFont.systemFont(ofSize: 11, weight: .regular),
+    .foregroundColor: NSColor.white.withAlphaComponent(0.55)
+]
+let subtitle2 = NSAttributedString(
+    string: "Then open DevDock. First launch needs a one-time approval in System Settings \u{2192} Privacy & Security.",
+    attributes: sub2Attrs
+)
+let sub2Size = subtitle2.size()
+subtitle2.draw(at: NSPoint(x: (width - sub2Size.width) / 2, y: 308))
 
 // Subtle rounded drop zone card behind icons
-let cardRect = NSRect(x: 72, y: 78, width: width - 144, height: 215)
+let cardRect = NSRect(x: 72, y: 74, width: width - 144, height: 215)
 let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: 20, yRadius: 20)
 NSColor.white.withAlphaComponent(0.045).setFill()
 cardPath.fill()

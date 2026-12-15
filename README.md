@@ -23,19 +23,39 @@ https://github.com/sahsisunny/devdock/raw/main/docs/demo/devdock-demo.mp4
 - **Native macOS DMG & SwiftUI Installer**: Ships as a styled Retina DMG (`dmgbuild`) plus a built-in SwiftUI Installer UI with environment readiness checks and one-click installation to `/Applications`.
 - **Local Folder Organization & Backups**: Optionally organize all projects in a Profile into one unified directory, manage custom Categories and Lifecycle Statuses (with one-click preset packs), and create/restore full SQLite database backups.
 
-## Download
+## Installing DevDock
 
-Download the latest macOS installer (built on **macOS 26** with Apple Intelligence `FoundationModels` enabled) from [Releases (v1.0.0)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.0):
+Download the latest macOS installer from [Releases](https://github.com/sahsisunny/devdock/releases):
 
-| Platform | File | Notes |
-| --- | --- | --- |
-| **macOS 14+** (Apple Silicon & Universal) | [`DevDock-1.0.0.dmg`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0.dmg) | Native SwiftUI app. Drag **DevDock.app** to **Applications**. |
-| **macOS 14+** (Portable Archive) | [`DevDock-1.0.0-macOS.zip`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-macOS.zip) | Unzip and move **DevDock.app** to **Applications**. |
+1. Open the `.dmg` and drag **DevDock.app** into **Applications** (open it from **Applications**, not from inside the DMG).
+2. Open **DevDock**. macOS says it can't verify the app — click **Done** (not **Move to Bin**).
+3. Go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**.
+4. Confirm with Touch ID or your password, then click **Open**. This is a one-time step.
 
-> **macOS Gatekeeper Note**: Because community builds are ad-hoc signed rather than Apple-notarized, if macOS Gatekeeper prompts on first launch, right-click **DevDock.app → Open**, open **System Settings → Privacy & Security → Open Anyway**, or run:
-> ```bash
-> xattr -cr /Applications/DevDock.app
-> ```
+> **Note:** **Open Anyway** only appears for about an hour after a blocked launch attempt. If it's gone, try opening **DevDock** again and then check **System Settings → Privacy & Security**.
+>
+> **Advanced / alternative:** After moving **DevDock.app** to **Applications**, you can clear the quarantine attribute in Terminal: `xattr -dr com.apple.quarantine /Applications/DevDock.app`
+
+### Why this warning?
+DevDock is open source and not notarized because notarization requires a paid Apple Developer membership ($99/yr). macOS Gatekeeper stays fully enabled.
+
+### Verify your download
+Download `SHA256SUMS.txt` alongside the `.dmg` or `.zip` and run:
+
+```bash
+shasum -a 256 -c SHA256SUMS.txt
+gh attestation verify DevDock-<VERSION>.dmg --repo sahsisunny/devdock
+```
+
+## Install with Homebrew (no first-launch warning, builds from source, needs Xcode or Command Line Tools)
+
+Because Homebrew builds DevDock from source on your Mac, the resulting app is not quarantined and launches without the Gatekeeper warning:
+
+```bash
+brew tap sahsisunny/devdock
+brew install devdock
+ln -sf "$(brew --prefix devdock)/DevDock.app" /Applications/DevDock.app
+```
 
 ## Build from Source
 

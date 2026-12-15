@@ -36,19 +36,17 @@ ${CHANGES}
 - **\`DevDock-${VER}-macOS.zip\`** — Portable App Archive
 
 ### Installing DevDock
-1. Open **\`DevDock-${VER}.dmg\`** and drag **DevDock.app** into **Applications**.
-2. Open **DevDock**. macOS will say it can't verify the app — click **Done**.
+1. Open **\`DevDock-${VER}.dmg\`** and drag **DevDock.app** into **Applications** (open it from **Applications**, not from inside the DMG).
+2. Open **DevDock**. macOS says it can't verify the app — click **Done** (not **Move to Bin**).
 3. Go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**.
-4. Confirm with Touch ID or your password, then click **Open** (only needed once).
+4. Confirm with Touch ID or your password, then click **Open**. This is a one-time step.
 
-> Alternatively, after moving **DevDock.app** to **Applications**, you can clear the quarantine attribute in Terminal:
-> \`\`\`bash
-> xattr -dr com.apple.quarantine /Applications/DevDock.app
-> \`\`\`
+> **Advanced / alternative:** After moving **DevDock.app** to **Applications**, you can clear the quarantine attribute in Terminal: `xattr -dr com.apple.quarantine /Applications/DevDock.app`
 
-**Why the warning?** DevDock is open source and not notarized, because notarization requires a paid Apple Developer membership. macOS Gatekeeper stays fully enabled.
+### Why this warning?
+DevDock is open source and not notarized because notarization requires a paid Apple Developer membership (\$99/yr). macOS Gatekeeper stays fully enabled.
 
-### Verify Your Download
+### Verify your download
 - \`DevDock-${VER}.dmg\`: \`${DMG_SHA}\`
 - \`DevDock-${VER}-macOS.zip\`: \`${ZIP_SHA}\`
 
