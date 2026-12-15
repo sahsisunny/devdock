@@ -32,3 +32,8 @@ build/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+# Next.js landing page
+web/node_modules/
+web/.next/
+web/out/
