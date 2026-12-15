@@ -64,6 +64,8 @@ jobs:
       - name: Package DMG, ZIP & Checksums
         if: steps.meta.outputs.exists != 'true'
         run: |
+          python3 -m venv .build/dmg-venv
+          .build/dmg-venv/bin/pip install --quiet --upgrade pip dmgbuild
           VER="${{ steps.meta.outputs.version }}"
           ./scripts/package-dmg.sh "${VER}"
           cd dist

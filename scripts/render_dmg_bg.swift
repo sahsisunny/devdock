@@ -2,14 +2,14 @@ import AppKit
 import Foundation
 
 guard CommandLine.arguments.count >= 2 else {
-    fputs("Usage: render_dmg_bg.swift <output_png_path>\n", stderr)
+    fputs("Usage: render_dmg_bg.swift <output_png_path> [scale]\n", stderr)
     exit(1)
 }
 
 let outputPath = CommandLine.arguments[1]
 let width: CGFloat = 660
 let height: CGFloat = 420
-let scale: CGFloat = 2
+let scale: CGFloat = CommandLine.arguments.count >= 3 ? (CGFloat(Double(CommandLine.arguments[2]) ?? 2.0)) : 2.0
 
 let pixelW = Int(width * scale)
 let pixelH = Int(height * scale)
@@ -45,20 +45,20 @@ let gradient = NSGradient(
 gradient.draw(in: bgRect, angle: -35)
 
 // Subtle cyan-blue glow behind the center arrow
-let glowCenter = NSPoint(x: width / 2, y: 205)
+let glowCenter = NSPoint(x: width / 2, y: 195)
 if let glow = NSGradient(
     colors: [
         NSColor(calibratedRed: 0.22, green: 0.62, blue: 0.98, alpha: 0.16),
         NSColor(calibratedRed: 0.22, green: 0.62, blue: 0.98, alpha: 0.0)
     ]
 ) {
-    glow.draw(fromCenter: glowCenter, radius: 10, toCenter: glowCenter, radius: 220, options: [])
+    glow.draw(fromCenter: glowCenter, radius: 0, toCenter: glowCenter, radius: 220, options: [])
 }
 
 // Header title
 let titleAttrs: [NSAttributedString.Key: Any] = [
     .font: NSFont.systemFont(ofSize: 26, weight: .semibold),
-    .foregroundColor: NSColor.white
+    .foregroundColor: NSColor.white.withAlphaComponent(0.95)
 ]
 let title = NSAttributedString(string: "DevDock", attributes: titleAttrs)
 let titleSize = title.size()
@@ -66,8 +66,8 @@ title.draw(at: NSPoint(x: (width - titleSize.width) / 2, y: 344))
 
 // Subtitle
 let subAttrs: [NSAttributedString.Key: Any] = [
-    .font: NSFont.systemFont(ofSize: 13, weight: .medium),
-    .foregroundColor: NSColor.white.withAlphaComponent(0.92)
+    .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+    .foregroundColor: NSColor.white.withAlphaComponent(0.62)
 ]
 let subtitle = NSAttributedString(string: "Drag DevDock into Applications to install", attributes: subAttrs)
 let subSize = subtitle.size()
@@ -76,31 +76,11 @@ subtitle.draw(at: NSPoint(x: (width - subSize.width) / 2, y: 320))
 // Subtle rounded drop zone card behind icons
 let cardRect = NSRect(x: 72, y: 78, width: width - 144, height: 215)
 let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: 20, yRadius: 20)
-NSColor.white.withAlphaComponent(0.05).setFill()
+NSColor.white.withAlphaComponent(0.045).setFill()
 cardPath.fill()
-NSColor.white.withAlphaComponent(0.12).setStroke()
+NSColor.white.withAlphaComponent(0.10).setStroke()
 cardPath.lineWidth = 1
 cardPath.stroke()
-
-// Clean frosted pill backdrops under Finder's black icon labels so they read crisply
-for pillRect in [
-    NSRect(x: 185 - 52, y: 98, width: 104, height: 24),
-    NSRect(x: 475 - 58, y: 98, width: 116, height: 24)
-] {
-    let pill = NSBezierPath(roundedRect: pillRect, xRadius: 12, yRadius: 12)
-    NSColor.white.withAlphaComponent(0.92).setFill()
-    pill.fill()
-}
-
-// Clean frosted pill backdrops under Finder's black icon labels so they read crisply
-for pillRect in [
-    NSRect(x: 185 - 52, y: 98, width: 104, height: 24),
-    NSRect(x: 475 - 58, y: 98, width: 116, height: 24)
-] {
-    let pill = NSBezierPath(roundedRect: pillRect, xRadius: 12, yRadius: 12)
-    NSColor.white.withAlphaComponent(0.92).setFill()
-    pill.fill()
-}
 
 // Center arrow between (185, 195) and (475, 195)
 let arrowY: CGFloat = 195
@@ -118,8 +98,8 @@ arrowPath.stroke()
 
 // Footer privacy note
 let footerAttrs: [NSAttributedString.Key: Any] = [
-    .font: NSFont.systemFont(ofSize: 11, weight: .medium),
-    .foregroundColor: NSColor.white.withAlphaComponent(0.80)
+    .font: NSFont.systemFont(ofSize: 11, weight: .regular),
+    .foregroundColor: NSColor.white.withAlphaComponent(0.42)
 ]
 let footer = NSAttributedString(string: "100% On-Device • Local Repos & Files Never Touched", attributes: footerAttrs)
 let footerSize = footer.size()

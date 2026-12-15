@@ -316,29 +316,33 @@ struct NewProjectSheet: View {
                 Button("Cancel") { dismiss() }
                     .buttonStyle(DevDockSecondaryButtonStyle())
                 Button("Create Project") {
-                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmed.isEmpty else { return }
-                    let targetWs = workspaceId.isEmpty ? (store.workspaces.first?.id ?? "") : workspaceId
-                    let tags = tagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                    if let created = try? store.createProject(
-                        workspaceId: targetWs,
-                        name: trimmed,
-                        description: description,
-                        icon: icon,
-                        categoryId: categoryId,
-                        status: status,
-                        directory: directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : directory,
-                        ideId: ideId,
-                        gitHubAccountId: gitHubAccountId,
-                        tags: tags
-                    ) {
-                        onCreated(created)
-                        dismiss()
-                    }
+                    createProjectFromDraft()
                 }
                 .buttonStyle(DevDockPrimaryButtonStyle())
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+        }
+    }
+
+    private func createProjectFromDraft() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let targetWs = workspaceId.isEmpty ? (store.workspaces.first?.id ?? "") : workspaceId
+        let tags = tagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if let created = try? store.createProject(
+            workspaceId: targetWs,
+            name: trimmed,
+            description: description,
+            icon: icon,
+            categoryId: categoryId,
+            status: status,
+            directory: directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : directory,
+            ideId: ideId,
+            gitHubAccountId: gitHubAccountId,
+            tags: tags
+        ) {
+            onCreated(created)
+            dismiss()
         }
     }
 
