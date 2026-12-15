@@ -106,9 +106,9 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
     const macZipAsset = findAsset((n) => n.endsWith("-macOS.zip") || (n.endsWith(".zip") && !n.includes("win")));
     const winSetupAsset = findAsset((n) => n.endsWith("-x64-setup.exe") || (n.endsWith("-setup.exe") && !n.includes("arm64")));
     const winSetupArm64Asset = findAsset((n) => n.endsWith("-arm64-setup.exe"));
-    const winPortableAsset = findAsset((n) => n.includes("portable") && n.endsWith(".exe"));
+    const winPortableAsset = findAsset((n) => n.endsWith("-x64-portable.exe") || (n.includes("portable") && n.endsWith(".exe") && !n.includes("arm64")));
     const winMsiAsset = findAsset((n) => n.endsWith(".msi"));
-    const winZipAsset = findAsset((n) => n.includes("win") && n.endsWith(".zip"));
+    const winZipAsset = findAsset((n) => n.includes("win") && n.endsWith(".zip") && !n.includes("arm64"));
     const appImageAsset = findAsset((n) => n.endsWith(".AppImage") && !n.includes("arm64"));
     const appImageArm64Asset = findAsset((n) => n.endsWith(".AppImage") && n.includes("arm64"));
     const debAsset = findAsset((n) => n.endsWith(".deb") && !n.includes("arm64"));
@@ -116,7 +116,7 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
     const rpmAsset = findAsset((n) => n.endsWith(".rpm") && !n.includes("aarch64") && !n.includes("arm64"));
     const rpmArm64Asset = findAsset((n) => n.endsWith(".rpm") && (n.includes("aarch64") || n.includes("arm64")));
     const pacmanAsset = findAsset((n) => n.endsWith(".pacman"));
-    const tarAsset = findAsset((n) => n.endsWith(".tar.gz"));
+    const tarAsset = findAsset((n) => n.endsWith(".tar.gz") && !n.includes("arm64"));
     const sumAsset = findAsset((n) => n.includes("SHA256SUMS"));
 
     return {
