@@ -103,14 +103,30 @@ public final class DevDockStore {
 
         let seeded = try database.getSetting(forKey: "did_seed_defaults")
         if seeded == "true" {
-            // Ensure newly added built-in IDEs (e.g. Antigravity) are registered in existing DBs
-            var addedNewIDE = false
-            let existingIds = Set(ideConfigurations.map(\.id))
-            for ide in IDEService.defaultBuiltInIDEs() where !existingIds.contains(ide.id) {
-                try database.saveIDEConfiguration(ide)
-                addedNewIDE = true
+            // Ensure newly added built-in IDEs (e.g. Antigravity IDE) are registered in existing DBs
+            var updatedIDEs = false
+            let builtIns = IDEService.defaultBuiltInIDEs()
+            let existingById = Dictionary(uniqueKeysWithValues: ideConfigurations.map { ($0.id, $0) })
+            for ide in builtIns {
+                if let existing = existingById[ide.id] {
+                    if ide.id == "builtin-antigravity",
+                       let targetPath = ide.applicationPath,
+                       FileManager.default.fileExists(atPath: targetPath),
+                       existing.applicationPath != targetPath || existing.bundleIdentifier != ide.bundleIdentifier {
+                        var updated = existing
+                        updated.name = ide.name
+                        updated.applicationPath = targetPath
+                        updated.bundleIdentifier = ide.bundleIdentifier
+                        updated.updatedAt = Date()
+                        try database.saveIDEConfiguration(updated)
+                        updatedIDEs = true
+                    }
+                } else {
+                    try database.saveIDEConfiguration(ide)
+                    updatedIDEs = true
+                }
             }
-            if addedNewIDE {
+            if updatedIDEs {
                 ideConfigurations = try database.fetchIDEConfigurations()
             }
             return

@@ -49,7 +49,6 @@ struct MainContentView: View {
 
     var body: some View {
         splitView
-            .background(WindowTitlebarConfigurator())
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
@@ -143,6 +142,9 @@ struct MainContentView: View {
             sidebar
         } detail: {
             detailContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .clipped()
         }
     }
 
@@ -152,18 +154,20 @@ struct MainContentView: View {
                 Label("All Projects", systemImage: "tray.full.fill")
                     .tag(SidebarDestination.allProjects)
             }
+            .collapsible(false)
 
             Section {
                 ForEach(store.workspaces.filter { !$0.isArchived }) { ws in
                     let count = store.projects(in: ws.id).filter { $0.status != .archived }.count
+                    let isSelected = selection == .workspace(ws.id)
                     HStack(spacing: 8) {
-                        CompactIconView(icon: ws.icon, color: Color(hex: ws.colorHex), size: 18)
+                        CompactIconView(icon: ws.icon, color: isSelected ? .white : Color(hex: ws.colorHex), size: 18)
                         Text(ws.name)
                         Spacer()
                         if count > 0 {
                             Text("\(count)")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
                         }
                     }
                     .tag(SidebarDestination.workspace(ws.id))
@@ -207,6 +211,7 @@ struct MainContentView: View {
             } header: {
                 Text("Profiles")
             }
+            .collapsible(false)
 
             Section("Library & System") {
                 Label("Profiles & Tags", systemImage: "square.stack.3d.up.fill")
@@ -216,6 +221,7 @@ struct MainContentView: View {
                 Label("Settings", systemImage: "gearshape.fill")
                     .tag(SidebarDestination.settings)
             }
+            .collapsible(false)
 
             Section("About & Legal") {
                 Label("About", systemImage: "info.circle.fill")
@@ -225,6 +231,7 @@ struct MainContentView: View {
                 Label("Terms & Licenses", systemImage: "doc.text.fill")
                     .tag(SidebarDestination.legal)
             }
+            .collapsible(false)
         }
         .listStyle(.sidebar)
         .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 320)
@@ -273,7 +280,7 @@ struct MainContentView: View {
             case .about:
                 AboutDevDockView(store: store)
             case .privacy:
-                PrivacyAndComplianceView(onOpenSettings: { selection = .settings })
+                PrivacyAndComplianceView()
             case .legal:
                 LegalAndLicensesView()
             }

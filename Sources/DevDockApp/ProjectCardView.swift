@@ -103,7 +103,7 @@ struct ProjectCardView: View {
             // Description (2 lines)
             Text(project.description.isEmpty ? "No description added yet." : project.description)
                 .font(.system(size: 12.5))
-                .foregroundStyle(project.description.isEmpty ? .tertiary : .secondary)
+                .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
 
@@ -269,7 +269,7 @@ struct ProjectCardView: View {
         .background(
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.background.secondary)
+                    .fill(Color(nsColor: .controlBackgroundColor))
 
                 if let customIconImage {
                     Image(nsImage: customIconImage)

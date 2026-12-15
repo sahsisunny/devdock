@@ -56,6 +56,7 @@ struct NewProjectSheet: View {
         }
         .padding(22)
         .frame(width: 580, height: step == 1 ? 410 : 610)
+        .dismissOnEscape()
         .animation(.easeInOut(duration: 0.2), value: step)
         .onAppear {
             workspaceId = defaultWorkspaceId ?? store.workspaces.first(where: { !$0.isArchived })?.id ?? ""
@@ -592,6 +593,7 @@ struct WorkspaceEditorSheet: View {
         }
         .padding(22)
         .frame(width: 560, height: 470)
+        .dismissOnEscape()
         .onAppear {
             if let existing {
                 name = existing.name
@@ -698,6 +700,7 @@ struct ConnectGitHubSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+        .dismissOnEscape()
     }
 }
 
@@ -820,6 +823,7 @@ struct ConnectRepoSheet: View {
         }
         .padding(20)
         .frame(width: 520)
+        .dismissOnEscape()
         .task {
             selectedAccountId = store.effectiveGitHubAccount(for: project)?.id ?? store.connectedAccounts.first?.id
             await loadRepos()
@@ -953,6 +957,7 @@ struct DeploymentEditorSheet: View {
         }
         .padding(22)
         .frame(width: 500, height: 450)
+        .dismissOnEscape()
         .onAppear {
             if let existing {
                 name = existing.name
@@ -1057,6 +1062,7 @@ struct ProjectLinkEditorSheet: View {
         }
         .padding(22)
         .frame(width: 480, height: 360)
+        .dismissOnEscape()
         .onAppear {
             if let existing {
                 title = existing.title
@@ -1249,6 +1255,7 @@ struct ImportCodeWorkspaceSheet: View {
         }
         .padding(22)
         .frame(width: 560, height: parsed == nil ? 260 : 650)
+        .dismissOnEscape()
         .onAppear {
             selectedProfileId = defaultProfileId ?? store.workspaces.first(where: { !$0.isArchived })?.id ?? ""
             selectedIdeId = supportedWorkspaceIDEs.first?.id ?? store.installedIDEs.first?.id
@@ -1400,5 +1407,6 @@ struct EditIDEWorkspaceSheet: View {
         }
         .padding(22)
         .frame(width: 540, height: 420)
+        .dismissOnEscape()
     }
 }

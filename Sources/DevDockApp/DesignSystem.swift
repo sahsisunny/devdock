@@ -114,7 +114,7 @@ public struct DevDockTextFieldStyle: TextFieldStyle {
             .frame(height: 34)
             .background(
                 RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
+                    .fill(Color(nsColor: .textBackgroundColor))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
@@ -141,7 +141,7 @@ public struct DevDockSelectBox<Content: View>: View {
             .frame(maxWidth: maxWidth, minHeight: 34, maxHeight: 34, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
+                    .fill(Color(nsColor: .textBackgroundColor))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
@@ -311,7 +311,7 @@ public struct SurfaceCard<Content: View>: View {
             .padding(padding)
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.background.secondary)
+                    .fill(Color(nsColor: .controlBackgroundColor))
             )
             .overlay(alignment: .top) {
                 if let topAccentColor {
@@ -727,6 +727,78 @@ public struct FilterChip: View {
             )
         }
         .buttonStyle(.plain)
+    }
+}
+
+private final class EscapeHostWindowHolder {
+    weak var window: NSWindow?
+}
+
+private final class EscapeWindowObserverView: NSView {
+    weak var holder: EscapeHostWindowHolder?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        holder?.window = window
+    }
+}
+
+private struct EscapeWindowReader: NSViewRepresentable {
+    let holder: EscapeHostWindowHolder
+
+    func makeNSView(context: Context) -> EscapeWindowObserverView {
+        let view = EscapeWindowObserverView()
+        view.holder = holder
+        return view
+    }
+
+    func updateNSView(_ nsView: EscapeWindowObserverView, context: Context) {
+        nsView.holder = holder
+        holder.window = nsView.window
+    }
+}
+
+public struct DismissOnEscapeModifier: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @State private var monitor: Any?
+    @State private var windowHolder = EscapeHostWindowHolder()
+
+    public func body(content: Content) -> some View {
+        content
+            .background(
+                EscapeWindowReader(holder: windowHolder)
+                    .frame(width: 0, height: 0)
+            )
+            .onAppear {
+                guard monitor == nil else { return }
+                let holder = windowHolder
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    guard event.keyCode == 53,
+                          event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                          NSApp.modalWindow == nil,
+                          let hostWindow = holder.window,
+                          hostWindow.isKeyWindow,
+                          hostWindow.attachedSheet == nil else {
+                        return event
+                    }
+                    Task { @MainActor in
+                        dismiss()
+                    }
+                    return nil
+                }
+            }
+            .onDisappear {
+                if let monitor {
+                    NSEvent.removeMonitor(monitor)
+                    self.monitor = nil
+                }
+            }
+    }
+}
+
+public extension View {
+    func dismissOnEscape() -> some View {
+        modifier(DismissOnEscapeModifier())
     }
 }
 

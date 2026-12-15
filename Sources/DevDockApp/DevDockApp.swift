@@ -50,8 +50,6 @@ struct DevDockApp: App {
             }
             .frame(minWidth: 1080, minHeight: 680)
         }
-        .windowStyle(.titleBar)
-        .windowToolbarStyle(.unified(showsTitle: true))
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Project") {

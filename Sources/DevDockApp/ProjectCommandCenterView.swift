@@ -582,7 +582,7 @@ struct ProjectCommandCenterView: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 8)
-        .background(.background.secondary.opacity(0.4))
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
     }
 
     // MARK: - 1. Overview Tab

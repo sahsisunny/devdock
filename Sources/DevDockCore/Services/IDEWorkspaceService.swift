@@ -146,18 +146,6 @@ public enum IDEWorkspaceService {
         }()
 
         if let appURL = resolvedAppURL {
-            let isAntigravity = ide.bundleIdentifier == "com.google.antigravity"
-                || appURL.lastPathComponent.lowercased().contains("antigravity")
-            if isAntigravity, let execURL = Bundle(url: appURL)?.executableURL {
-                let process = Process()
-                process.executableURL = execURL
-                process.arguments = [path]
-                process.standardOutput = Pipe()
-                process.standardError = Pipe()
-                try process.run()
-                return
-            }
-
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
             process.arguments = ["-a", appURL.path, path]

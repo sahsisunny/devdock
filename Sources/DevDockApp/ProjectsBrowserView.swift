@@ -243,7 +243,7 @@ struct ProjectsBrowserView: View {
                         .padding(.horizontal, 10)
                         .frame(minWidth: 160, maxWidth: .infinity)
                         .frame(height: 34)
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
+                        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
@@ -301,7 +301,7 @@ struct ProjectsBrowserView: View {
                         .fixedSize()
                         .padding(.horizontal, 10)
                         .frame(height: 28)
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
+                        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)

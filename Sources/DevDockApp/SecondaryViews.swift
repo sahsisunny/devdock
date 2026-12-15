@@ -680,6 +680,7 @@ struct CategoryEditorSheet: View {
         }
         .padding(20)
         .frame(width: 440, height: 270)
+        .dismissOnEscape()
         .onAppear {
             name = category.name
             icon = category.icon
@@ -775,6 +776,7 @@ struct StatusEditorSheet: View {
         }
         .padding(20)
         .frame(width: 440, height: 340)
+        .dismissOnEscape()
         .onAppear {
             name = status.name
             icon = status.systemImage
@@ -1472,6 +1474,7 @@ struct IDEEditorSheet: View {
         }
         .padding(22)
         .frame(width: 540, height: 390)
+        .dismissOnEscape()
         .onAppear {
             name = ide.name
             applicationPath = ide.applicationPath ?? ""

@@ -193,6 +193,7 @@ struct InstallerView: View {
         }
         .padding(26)
         .frame(width: 540)
+        .dismissOnEscape()
         .fixedSize(horizontal: false, vertical: true)
         .background {
             LinearGradient(
