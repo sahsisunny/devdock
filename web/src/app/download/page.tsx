@@ -114,7 +114,33 @@ export default async function DownloadPage() {
           </section>
 
           <section className="card">
-            <h2>Checksums &amp; Release Notes</h2>
+            <h2>All Release Files ({release.tag})</h2>
+            {release.allAssets.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginBottom: "1rem" }}>
+                {release.allAssets.map((asset) => (
+                  <a
+                    key={asset.name}
+                    href={asset.url}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      padding: "0.5rem 0.75rem",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border)",
+                      fontSize: "0.86rem",
+                    }}
+                  >
+                    <span style={{ fontFamily: "var(--font-mono), monospace" }}>{asset.name}</span>
+                    <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>{asset.sizeLabel}</span>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p style={{ marginBottom: "1rem" }}>
+                Full binary list will appear once the release finishes publishing.
+              </p>
+            )}
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
               <a href={release.checksumsUrl} className="btn btn-secondary">
                 <span>SHA256SUMS.txt</span>

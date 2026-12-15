@@ -1,3 +1,9 @@
+export interface ReleaseAssetItem {
+  name: string;
+  url: string;
+  sizeLabel: string;
+}
+
 export interface ReleaseInfo {
   version: string;
   tag: string;
@@ -26,6 +32,7 @@ export interface ReleaseInfo {
   linuxPacmanUrl: string;
   linuxTarUrl: string;
   checksumsUrl: string;
+  allAssets: ReleaseAssetItem[];
 }
 
 const FALLBACK_VERSION = "1.0.3";
@@ -59,6 +66,7 @@ const FALLBACK_RELEASE: ReleaseInfo = {
   linuxPacmanUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x64.pacman`,
   linuxTarUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x64.tar.gz`,
   checksumsUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/SHA256SUMS.txt`,
+  allAssets: [],
 };
 
 function formatMB(bytes?: number): string | null {
@@ -139,6 +147,11 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
       linuxPacmanUrl: pacmanAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxPacmanUrl : fallbackUrl),
       linuxTarUrl: tarAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxTarUrl : fallbackUrl),
       checksumsUrl: sumAsset?.browser_download_url ?? FALLBACK_RELEASE.checksumsUrl,
+      allAssets: assets.map((a) => ({
+        name: a.name,
+        url: a.browser_download_url,
+        sizeLabel: formatMB(a.size) ?? "Asset",
+      })),
     };
   } catch {
     return FALLBACK_RELEASE;
