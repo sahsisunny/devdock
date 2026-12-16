@@ -327,16 +327,25 @@ export default async function HomePage() {
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
                   <a href={release.winSetupUrl} className="btn btn-primary btn-sm">
                     <Download size={15} aria-hidden="true" />
-                    <span>Installer (.exe)</span>
+                    <span>Setup x64 (.exe)</span>
+                  </a>
+                  <a href={release.winSetupArm64Url} className="btn btn-secondary btn-sm">
+                    <span>Setup ARM64</span>
                   </a>
                   <a href={release.winPortableUrl} className="btn btn-secondary btn-sm">
-                    <span>Portable (.exe)</span>
+                    <span>Portable x64</span>
+                  </a>
+                  <a href={release.winPortableArm64Url} className="btn btn-secondary btn-sm">
+                    <span>Portable ARM64</span>
                   </a>
                   <a href={release.winMsiUrl} className="btn btn-secondary btn-sm">
                     <span>.msi</span>
                   </a>
                   <a href={release.winZipUrl} className="btn btn-secondary btn-sm">
-                    <span>.zip</span>
+                    <span>.zip (x64)</span>
+                  </a>
+                  <a href={release.winZipArm64Url} className="btn btn-secondary btn-sm">
+                    <span>.zip (ARM64)</span>
                   </a>
                 </div>
               </article>
@@ -350,19 +359,31 @@ export default async function HomePage() {
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
                   <a href={release.linuxAppImageUrl} className="btn btn-primary btn-sm">
                     <Download size={15} aria-hidden="true" />
-                    <span>AppImage</span>
+                    <span>AppImage (x86_64)</span>
+                  </a>
+                  <a href={release.linuxAppImageArm64Url} className="btn btn-secondary btn-sm">
+                    <span>AppImage (ARM64)</span>
                   </a>
                   <a href={release.linuxDebUrl} className="btn btn-secondary btn-sm">
-                    <span>.deb</span>
+                    <span>.deb (amd64)</span>
+                  </a>
+                  <a href={release.linuxDebArm64Url} className="btn btn-secondary btn-sm">
+                    <span>.deb (ARM64)</span>
                   </a>
                   <a href={release.linuxRpmUrl} className="btn btn-secondary btn-sm">
-                    <span>.rpm</span>
+                    <span>.rpm (x86_64)</span>
+                  </a>
+                  <a href={release.linuxRpmArm64Url} className="btn btn-secondary btn-sm">
+                    <span>.rpm (aarch64)</span>
                   </a>
                   <a href={release.linuxPacmanUrl} className="btn btn-secondary btn-sm">
                     <span>.pacman</span>
                   </a>
                   <a href={release.linuxTarUrl} className="btn btn-secondary btn-sm">
-                    <span>.tar.gz</span>
+                    <span>.tar.gz (x64)</span>
+                  </a>
+                  <a href={release.linuxTarArm64Url} className="btn btn-secondary btn-sm">
+                    <span>.tar.gz (ARM64)</span>
                   </a>
                 </div>
               </article>

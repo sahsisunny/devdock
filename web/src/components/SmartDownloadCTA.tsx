@@ -244,7 +244,11 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
               </a>
               <span>·</span>
               <a href={release.winPortableUrl} style={{ textDecoration: "underline" }}>
-                Portable (.exe)
+                Portable x64 (.exe)
+              </a>
+              <span>·</span>
+              <a href={release.winPortableArm64Url} style={{ textDecoration: "underline" }}>
+                Portable ARM64 (.exe)
               </a>
               <span>·</span>
               <a href={release.winMsiUrl} style={{ textDecoration: "underline" }}>
@@ -252,7 +256,11 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
               </a>
               <span>·</span>
               <a href={release.winZipUrl} style={{ textDecoration: "underline" }}>
-                ZIP (.zip)
+                ZIP x64 (.zip)
+              </a>
+              <span>·</span>
+              <a href={release.winZipArm64Url} style={{ textDecoration: "underline" }}>
+                ZIP ARM64 (.zip)
               </a>
             </>
           )}
@@ -260,36 +268,39 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
           {selectedOS === "linux" && (
             <>
               <a href={release.linuxAppImageUrl} style={{ textDecoration: "underline" }}>
-                AppImage (x64)
+                AppImage (x86_64)
               </a>
               <span>·</span>
               <a href={release.linuxAppImageArm64Url} style={{ textDecoration: "underline" }}>
                 AppImage (ARM64)
               </a>
               <span>·</span>
-              <a
-                href={currentArch === "arm64" ? release.linuxDebArm64Url : release.linuxDebUrl}
-                style={{ textDecoration: "underline" }}
-              >
-                Ubuntu / Debian (.deb)
+              <a href={release.linuxDebUrl} style={{ textDecoration: "underline" }}>
+                Ubuntu / Debian .deb (amd64)
               </a>
               <span>·</span>
-              <a
-                href={currentArch === "arm64" ? release.linuxRpmArm64Url : release.linuxRpmUrl}
-                style={{ textDecoration: "underline" }}
-              >
-                Fedora / RHEL (.rpm)
+              <a href={release.linuxDebArm64Url} style={{ textDecoration: "underline" }}>
+                .deb (ARM64)
+              </a>
+              <span>·</span>
+              <a href={release.linuxRpmUrl} style={{ textDecoration: "underline" }}>
+                Fedora / RHEL .rpm (x86_64)
+              </a>
+              <span>·</span>
+              <a href={release.linuxRpmArm64Url} style={{ textDecoration: "underline" }}>
+                .rpm (aarch64)
               </a>
               <span>·</span>
               <a href={release.linuxPacmanUrl} style={{ textDecoration: "underline" }}>
                 Arch / Manjaro (.pacman)
               </a>
               <span>·</span>
-              <a
-                href={currentArch === "arm64" ? release.linuxTarArm64Url : release.linuxTarUrl}
-                style={{ textDecoration: "underline" }}
-              >
-                Tarball (.tar.gz)
+              <a href={release.linuxTarUrl} style={{ textDecoration: "underline" }}>
+                tar.gz (x64)
+              </a>
+              <span>·</span>
+              <a href={release.linuxTarArm64Url} style={{ textDecoration: "underline" }}>
+                tar.gz (ARM64)
               </a>
             </>
           )}

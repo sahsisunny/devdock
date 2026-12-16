@@ -51,6 +51,14 @@ Grab the package for your operating system from the **[DevDock v1.0.0 Release](h
 
 DevDock is open source and not notarized because Apple notarization requires a paid Apple Developer membership ($99/yr). macOS Gatekeeper stays fully enabled.
 
+### Linux & Windows Quick Install
+
+- **Ubuntu / Debian (`.deb`)**: `sudo apt install ./DevDock-1.0.0-linux-amd64.deb` (or `arm64`)
+- **Fedora / RHEL / openSUSE (`.rpm`)**: `sudo dnf install ./DevDock-1.0.0-linux-x86_64.rpm` (or `aarch64`)
+- **Arch / Manjaro (`.pacman`)**: `sudo pacman -U ./DevDock-1.0.0-linux-x64.pacman`
+- **Universal Linux (`.AppImage`)**: `chmod +x DevDock-1.0.0-linux-x86_64.AppImage && ./DevDock-1.0.0-linux-x86_64.AppImage`
+- **Windows (`setup.exe` / `.msi` / portable)**: Run `DevDock-1.0.0-win-x64-setup.exe` (or `arm64`), `DevDock-1.0.0-win-x64.msi`, or extract the portable `.exe`/`.zip`.
+
 ### Verify Your Download
 
 Download [`SHA256SUMS.txt`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/SHA256SUMS.txt) alongside your installer and run:
