@@ -35,7 +35,7 @@ export interface ReleaseInfo {
   allAssets: ReleaseAssetItem[];
 }
 
-const FALLBACK_VERSION = "1.0.3";
+const FALLBACK_VERSION = "1.0.0";
 const FALLBACK_TAG = `v${FALLBACK_VERSION}`;
 
 const FALLBACK_RELEASE: ReleaseInfo = {
