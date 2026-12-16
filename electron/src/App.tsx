@@ -112,6 +112,8 @@ function CategoryIcon({ icon, size = 16, color }: { icon: string; size?: number;
       return <Code2 size={size} color={color} />;
     case "tag.fill":
       return <Tag size={size} color={color} />;
+    case "cube.box.fill":
+      return <Box size={size} color={color} />;
     default:
       return <Folder size={size} color={color} />;
   }
@@ -557,7 +559,7 @@ export default function App() {
                                     color: accent
                                   }}
                                 >
-                                  <CategoryIcon icon={category.icon} size={24} color={accent} />
+                                  <CategoryIcon icon={project.icon || category.icon} size={24} color={accent} />
                                 </div>
                                 <div
                                   className="status-pill"
@@ -1133,7 +1135,7 @@ function ProjectCommandCenter({
               className="icon-badge"
               style={{ width: 48, height: 48, background: `${accentColor}22`, color: accentColor }}
             >
-              <CategoryIcon icon={category?.icon || project.icon} size={22} color={accentColor} />
+              <CategoryIcon icon={project.icon || category?.icon || "cube.box.fill"} size={22} color={accentColor} />
             </div>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
