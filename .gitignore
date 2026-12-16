@@ -37,6 +37,8 @@ build/
 web/node_modules/
 web/.next/
 web/out/
+web/.netlify/
+.netlify/
 
 # Electron desktop app
 electron/node_modules/
