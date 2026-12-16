@@ -33,8 +33,10 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  buildUniversalInstaller: false
   artifactName: DevDock-${version}-win-${arch}-setup.${ext}
 portable:
+  buildUniversalInstaller: false
   artifactName: DevDock-${version}-win-${arch}-portable.${ext}
 msi:
   artifactName: DevDock-${version}-win-${arch}.${ext}
