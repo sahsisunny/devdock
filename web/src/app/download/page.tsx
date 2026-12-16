@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Download DevDock for macOS, Windows & Linux",
   description:
-    "Download DevDock for macOS (native Swift DMG/ZIP), Windows (.exe installer & portable), and Linux (AppImage, .deb, .rpm, .tar.gz).",
+    "Download DevDock for macOS (native Swift DMG/ZIP), Windows (.exe installer, portable & MSI), and Linux (AppImage, .deb, .rpm, .pacman, .tar.gz).",
   alternates: { canonical: "/download" },
 };
 
@@ -67,13 +67,19 @@ export default async function DownloadPage() {
                 <span>Installer ARM64 (.exe)</span>
               </a>
               <a href={release.winPortableUrl} className="btn btn-secondary">
-                <span>Portable ({release.winPortableSizeLabel})</span>
+                <span>Portable x64 ({release.winPortableSizeLabel})</span>
+              </a>
+              <a href={release.winPortableArm64Url} className="btn btn-secondary">
+                <span>Portable ARM64 (.exe)</span>
               </a>
               <a href={release.winMsiUrl} className="btn btn-secondary">
                 <span>MSI (.msi)</span>
               </a>
               <a href={release.winZipUrl} className="btn btn-secondary">
-                <span>ZIP (.zip)</span>
+                <span>ZIP x64 (.zip)</span>
+              </a>
+              <a href={release.winZipArm64Url} className="btn btn-secondary">
+                <span>ZIP ARM64 (.zip)</span>
               </a>
             </div>
           </section>
@@ -108,12 +114,15 @@ export default async function DownloadPage() {
                 <span>.pacman (Arch / Manjaro)</span>
               </a>
               <a href={release.linuxTarUrl} className="btn btn-secondary">
-                <span>.tar.gz</span>
+                <span>.tar.gz x64</span>
+              </a>
+              <a href={release.linuxTarArm64Url} className="btn btn-secondary">
+                <span>.tar.gz ARM64</span>
               </a>
             </div>
           </section>
 
-          <section className="card">
+          <section id="all-files" className="card">
             <h2>All Release Files ({release.tag})</h2>
             {release.allAssets.length > 0 ? (
               <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginBottom: "1rem" }}>

@@ -17,9 +17,11 @@ export interface ReleaseInfo {
   winSetupArm64Url: string;
   winSetupSizeLabel: string;
   winPortableUrl: string;
+  winPortableArm64Url: string;
   winPortableSizeLabel: string;
   winMsiUrl: string;
   winZipUrl: string;
+  winZipArm64Url: string;
   linuxAppImageUrl: string;
   linuxAppImageArm64Url: string;
   linuxAppImageSizeLabel: string;
@@ -31,6 +33,7 @@ export interface ReleaseInfo {
   linuxRpmSizeLabel: string;
   linuxPacmanUrl: string;
   linuxTarUrl: string;
+  linuxTarArm64Url: string;
   checksumsUrl: string;
   allAssets: ReleaseAssetItem[];
 }
@@ -38,35 +41,70 @@ export interface ReleaseInfo {
 const FALLBACK_VERSION = "1.0.0";
 const FALLBACK_TAG = `v${FALLBACK_VERSION}`;
 
+const FALLBACK_ASSET_NAMES = [
+  `DevDock-${FALLBACK_VERSION}.dmg`,
+  `DevDock-${FALLBACK_VERSION}-macOS.zip`,
+  `DevDock-${FALLBACK_VERSION}-win-x64-setup.exe`,
+  `DevDock-${FALLBACK_VERSION}-win-arm64-setup.exe`,
+  `DevDock-${FALLBACK_VERSION}-win-setup.exe`,
+  `DevDock-${FALLBACK_VERSION}-win-x64-portable.exe`,
+  `DevDock-${FALLBACK_VERSION}-win-arm64-portable.exe`,
+  `DevDock-${FALLBACK_VERSION}-win-portable.exe`,
+  `DevDock-${FALLBACK_VERSION}-win-x64.msi`,
+  `DevDock-${FALLBACK_VERSION}-win-x64.zip`,
+  `DevDock-${FALLBACK_VERSION}-win-arm64.zip`,
+  `DevDock-${FALLBACK_VERSION}-linux-x86_64.AppImage`,
+  `DevDock-${FALLBACK_VERSION}-linux-arm64.AppImage`,
+  `DevDock-${FALLBACK_VERSION}-linux-amd64.deb`,
+  `DevDock-${FALLBACK_VERSION}-linux-arm64.deb`,
+  `DevDock-${FALLBACK_VERSION}-linux-x86_64.rpm`,
+  `DevDock-${FALLBACK_VERSION}-linux-aarch64.rpm`,
+  `DevDock-${FALLBACK_VERSION}-linux-x64.pacman`,
+  `DevDock-${FALLBACK_VERSION}-linux-x64.tar.gz`,
+  `DevDock-${FALLBACK_VERSION}-linux-arm64.tar.gz`,
+  "SHA256SUMS.txt",
+];
+
+function fallbackAssetUrl(name: string): string {
+  return `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/${name}`;
+}
+
 const FALLBACK_RELEASE: ReleaseInfo = {
   version: FALLBACK_VERSION,
   tag: FALLBACK_TAG,
-  publishedAt: "2026-12-15",
+  publishedAt: "2026-12-16",
   releaseUrl: `https://github.com/sahsisunny/devdock/releases/tag/${FALLBACK_TAG}`,
-  dmgUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}.dmg`,
+  dmgUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}.dmg`),
   dmgSizeLabel: "DMG Installer",
-  zipUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-macOS.zip`,
+  zipUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-macOS.zip`),
   zipSizeLabel: "Portable ZIP",
-  winSetupUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-win-x64-setup.exe`,
-  winSetupArm64Url: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-win-arm64-setup.exe`,
+  winSetupUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-win-x64-setup.exe`),
+  winSetupArm64Url: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-win-arm64-setup.exe`),
   winSetupSizeLabel: "x64 Installer",
-  winPortableUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-win-x64-portable.exe`,
+  winPortableUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-win-x64-portable.exe`),
+  winPortableArm64Url: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-win-arm64-portable.exe`),
   winPortableSizeLabel: "Portable .exe",
-  winMsiUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-win-x64.msi`,
-  winZipUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-win-x64.zip`,
-  linuxAppImageUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x86_64.AppImage`,
-  linuxAppImageArm64Url: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-arm64.AppImage`,
+  winMsiUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-win-x64.msi`),
+  winZipUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-win-x64.zip`),
+  winZipArm64Url: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-win-arm64.zip`),
+  linuxAppImageUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-x86_64.AppImage`),
+  linuxAppImageArm64Url: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-arm64.AppImage`),
   linuxAppImageSizeLabel: "Universal",
-  linuxDebUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-amd64.deb`,
-  linuxDebArm64Url: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-arm64.deb`,
+  linuxDebUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-amd64.deb`),
+  linuxDebArm64Url: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-arm64.deb`),
   linuxDebSizeLabel: "Ubuntu / Debian",
-  linuxRpmUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x86_64.rpm`,
-  linuxRpmArm64Url: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-aarch64.rpm`,
+  linuxRpmUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-x86_64.rpm`),
+  linuxRpmArm64Url: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-aarch64.rpm`),
   linuxRpmSizeLabel: "Fedora / RHEL",
-  linuxPacmanUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x64.pacman`,
-  linuxTarUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/DevDock-${FALLBACK_VERSION}-linux-x64.tar.gz`,
-  checksumsUrl: `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/SHA256SUMS.txt`,
-  allAssets: [],
+  linuxPacmanUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-x64.pacman`),
+  linuxTarUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-x64.tar.gz`),
+  linuxTarArm64Url: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-arm64.tar.gz`),
+  checksumsUrl: fallbackAssetUrl("SHA256SUMS.txt"),
+  allAssets: FALLBACK_ASSET_NAMES.map((name) => ({
+    name,
+    url: fallbackAssetUrl(name),
+    sizeLabel: "Release asset",
+  })),
 };
 
 function formatMB(bytes?: number): string | null {
@@ -107,8 +145,10 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
     const winSetupAsset = findAsset((n) => n.endsWith("-x64-setup.exe") || (n.endsWith("-setup.exe") && !n.includes("arm64")));
     const winSetupArm64Asset = findAsset((n) => n.endsWith("-arm64-setup.exe"));
     const winPortableAsset = findAsset((n) => n.endsWith("-x64-portable.exe") || (n.includes("portable") && n.endsWith(".exe") && !n.includes("arm64")));
+    const winPortableArm64Asset = findAsset((n) => n.endsWith("-arm64-portable.exe"));
     const winMsiAsset = findAsset((n) => n.endsWith(".msi"));
     const winZipAsset = findAsset((n) => n.includes("win") && n.endsWith(".zip") && !n.includes("arm64"));
+    const winZipArm64Asset = findAsset((n) => n.includes("win") && n.endsWith(".zip") && n.includes("arm64"));
     const appImageAsset = findAsset((n) => n.endsWith(".AppImage") && !n.includes("arm64"));
     const appImageArm64Asset = findAsset((n) => n.endsWith(".AppImage") && n.includes("arm64"));
     const debAsset = findAsset((n) => n.endsWith(".deb") && !n.includes("arm64"));
@@ -117,6 +157,7 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
     const rpmArm64Asset = findAsset((n) => n.endsWith(".rpm") && (n.includes("aarch64") || n.includes("arm64")));
     const pacmanAsset = findAsset((n) => n.endsWith(".pacman"));
     const tarAsset = findAsset((n) => n.endsWith(".tar.gz") && !n.includes("arm64"));
+    const tarArm64Asset = findAsset((n) => n.endsWith(".tar.gz") && n.includes("arm64"));
     const sumAsset = findAsset((n) => n.includes("SHA256SUMS"));
 
     return {
@@ -132,9 +173,11 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
       winSetupArm64Url: winSetupArm64Asset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.winSetupArm64Url : fallbackUrl),
       winSetupSizeLabel: formatMB(winSetupAsset?.size) ?? FALLBACK_RELEASE.winSetupSizeLabel,
       winPortableUrl: winPortableAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.winPortableUrl : fallbackUrl),
+      winPortableArm64Url: winPortableArm64Asset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.winPortableArm64Url : fallbackUrl),
       winPortableSizeLabel: formatMB(winPortableAsset?.size) ?? FALLBACK_RELEASE.winPortableSizeLabel,
       winMsiUrl: winMsiAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.winMsiUrl : fallbackUrl),
       winZipUrl: winZipAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.winZipUrl : fallbackUrl),
+      winZipArm64Url: winZipArm64Asset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.winZipArm64Url : fallbackUrl),
       linuxAppImageUrl: appImageAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxAppImageUrl : fallbackUrl),
       linuxAppImageArm64Url: appImageArm64Asset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxAppImageArm64Url : fallbackUrl),
       linuxAppImageSizeLabel: formatMB(appImageAsset?.size) ?? FALLBACK_RELEASE.linuxAppImageSizeLabel,
@@ -146,12 +189,15 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
       linuxRpmSizeLabel: formatMB(rpmAsset?.size) ?? FALLBACK_RELEASE.linuxRpmSizeLabel,
       linuxPacmanUrl: pacmanAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxPacmanUrl : fallbackUrl),
       linuxTarUrl: tarAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxTarUrl : fallbackUrl),
+      linuxTarArm64Url: tarArm64Asset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxTarArm64Url : fallbackUrl),
       checksumsUrl: sumAsset?.browser_download_url ?? FALLBACK_RELEASE.checksumsUrl,
-      allAssets: assets.map((a) => ({
-        name: a.name,
-        url: a.browser_download_url,
-        sizeLabel: formatMB(a.size) ?? "Asset",
-      })),
+      allAssets: assets.length > 0
+        ? assets.map((a) => ({
+            name: a.name,
+            url: a.browser_download_url,
+            sizeLabel: formatMB(a.size) ?? "Asset",
+          }))
+        : FALLBACK_RELEASE.allAssets,
     };
   } catch {
     return FALLBACK_RELEASE;

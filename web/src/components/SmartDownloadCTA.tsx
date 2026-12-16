@@ -126,14 +126,33 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
           <span>All Platforms &amp; Distros</span>
         </Link>
         <a
+          href={release.releaseUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn btn-secondary"
+        >
+          <span>Release {release.tag}</span>
+        </a>
+        <a
           href={REPO_LINKS.github}
           target="_blank"
           rel="noopener noreferrer"
           className="btn btn-secondary"
         >
-          <span>View on GitHub</span>
+          <span>GitHub</span>
         </a>
       </div>
+
+      <p
+        style={{
+          margin: "0.75rem 0 0",
+          fontSize: "0.82rem",
+          color: "var(--text-muted)",
+          textAlign: "center",
+        }}
+      >
+        {primaryCTA.subLabel}
+      </p>
 
       {/* Platform Switcher + Other Distro Quick Links */}
       <div
@@ -248,11 +267,17 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
                 AppImage (ARM64)
               </a>
               <span>·</span>
-              <a href={release.linuxDebUrl} style={{ textDecoration: "underline" }}>
+              <a
+                href={currentArch === "arm64" ? release.linuxDebArm64Url : release.linuxDebUrl}
+                style={{ textDecoration: "underline" }}
+              >
                 Ubuntu / Debian (.deb)
               </a>
               <span>·</span>
-              <a href={release.linuxRpmUrl} style={{ textDecoration: "underline" }}>
+              <a
+                href={currentArch === "arm64" ? release.linuxRpmArm64Url : release.linuxRpmUrl}
+                style={{ textDecoration: "underline" }}
+              >
                 Fedora / RHEL (.rpm)
               </a>
               <span>·</span>
@@ -260,7 +285,10 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
                 Arch / Manjaro (.pacman)
               </a>
               <span>·</span>
-              <a href={release.linuxTarUrl} style={{ textDecoration: "underline" }}>
+              <a
+                href={currentArch === "arm64" ? release.linuxTarArm64Url : release.linuxTarUrl}
+                style={{ textDecoration: "underline" }}
+              >
                 Tarball (.tar.gz)
               </a>
             </>

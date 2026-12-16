@@ -3,11 +3,16 @@
 [![CI](https://github.com/sahsisunny/devdock/actions/workflows/ci.yml/badge.svg)](https://github.com/sahsisunny/devdock/actions/workflows/ci.yml)
 [![Release](https://github.com/sahsisunny/devdock/actions/workflows/release.yml/badge.svg)](https://github.com/sahsisunny/devdock/actions/workflows/release.yml)
 
-A native macOS Developer Workspace & Project Command Center built with **Swift 6**, **SwiftUI**, **SQLite**, and **Apple Intelligence**. DevDock organizes all your local projects, `.code-workspace` files, GitHub accounts, and preferred IDEs into clean Profiles — without ever touching or deleting your local code.
+**Your Developer Workspace & Project Command Center** for **macOS**, **Windows**, and **Linux**.
+
+DevDock organizes all your local projects, `.code-workspace` files, multi-account GitHub repositories, and preferred IDEs into clean Profiles — without ever touching or deleting your source code.
+
+- **macOS (v1.0.0)**: Native Swift 6 & SwiftUI application with SQLite, macOS Keychain integration, and on-device Apple Intelligence.
+- **Windows & Linux (v1.0.0)**: Matching cross-platform Electron desktop application with the same Profiles, Categories, Statuses, 8-tab Project Command Center, Git & GitHub tooling, and smart IDE launcher.
 
 ![DevDock Workspace](docs/screenshots/devdock-overview.png)
 
-> **[Watch AI-Narrated Demo (MP4)](docs/demo/devdock-demo.mp4)** · **[Download Latest DMG (v1.0.0)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.0)** · **[All Releases](https://github.com/sahsisunny/devdock/releases)**
+> **[Download Latest Release (v1.0.0)](https://github.com/sahsisunny/devdock/releases/tag/v1.0.0)** · **[All Releases](https://github.com/sahsisunny/devdock/releases)** · **[Watch Demo (MP4)](docs/demo/devdock-demo.mp4)** · **[Website](https://devdock.sunnysahsi.com)**
 
 ## Demo Video
 
@@ -15,19 +20,27 @@ https://github.com/sahsisunny/devdock/raw/main/docs/demo/devdock-demo.mp4
 
 ## Features
 
-- **Profiles & `.code-workspace` Support**: Organize work into Profiles (*Personal*, *Office*, *Freelance*, etc.), attach Antigravity, Cursor, or VS Code `.code-workspace` files inside any Profile with custom icons and categories, view folder counts, and launch them in one click.
-- **Project Command Center**: Per-project workspace with configurable visible tabs (*Overview*, *Repositories*, *Pull Requests*, *Issues*, *Commits*, *Deployments*, *Links & Resources*, *Settings*), read-only config details with on-demand editing, and icon-only quick actions (*Finder*, *Terminal*, *GitHub*, *Open Project*).
-- **On-Device Apple Intelligence**: Suggests project descriptions, categories, tags, and domain icons locally using Apple Foundation Models (preserving your project name, with automatic heuristic fallback), plus one-click AI project briefs.
-- **Multi-Account Local Git & GitHub**: Detects multiple local GitHub accounts (e.g. personal & work), lets you assign a default GitHub account per Profile or per project, and switches the active `gh` account automatically when opening a project.
-- **Smart IDE Launcher & App Shortcuts**: Auto-detects installed IDEs (*Antigravity*, *Cursor*, *VS Code*, *Xcode*, *Android Studio*, or custom editors) and creates portable `.app` shortcuts you can place on your Desktop or Dock.
-- **Native macOS DMG & SwiftUI Installer**: Ships as a styled Retina DMG (`dmgbuild`) plus a built-in SwiftUI Installer UI with environment readiness checks and one-click installation to `/Applications`.
-- **Local Folder Organization & Backups**: Optionally organize all projects in a Profile into one unified directory, manage custom Categories and Lifecycle Statuses (with one-click preset packs), and create/restore full SQLite database backups.
+- **Profiles & `.code-workspace` Support**: Organize work into Profiles (*Personal*, *Office*, *Freelance*, *Learning*, etc.), import Antigravity, Cursor, or VS Code `.code-workspace` files inside any Profile with custom icons and categories, view folder counts, and launch workspaces in one click.
+- **Project Command Center**: Per-project workspace with configurable visible tabs (*Overview*, *Repositories*, *Pull Requests*, *Issues*, *Commits*, *Deployments*, *Links & Resources*, *Settings*), clean detail views with on-demand editing, and quick actions (*Folder*, *Terminal*, *GitHub*, *Open Project*).
+- **On-Device Apple Intelligence (macOS)**: Suggests project descriptions, categories, tags, and domain icons locally using Apple Foundation Models (with automatic heuristic fallback), plus one-click AI project briefs — never sending code to external AI servers.
+- **Multi-Account Local Git & GitHub**: Connects multiple GitHub accounts via PAT or `gh` CLI, configures Local Git Identity per account, lets you assign a default GitHub account per Profile or project, and inspects local Git branches, remotes, and uncommitted changes.
+- **Smart Cross-Platform IDE Launcher**: Auto-detects installed editors (*Antigravity IDE*, *Cursor*, *VS Code*, *Zed*, *WebStorm*, *IntelliJ IDEA*, *Android Studio*, *Xcode* on macOS, or custom editors) and launches projects or `.code-workspace` manifests directly. On macOS, also creates standalone `.app` shortcuts.
+- **Local Folder Organization & Backups**: Optionally organize all projects in a Profile into one unified directory, manage custom Categories and Lifecycle Statuses (with one-click preset packs), and export or restore full local backups anytime.
 
-## Installing DevDock
+## Download & Install (v1.0.0)
 
-Download the latest macOS installer from [Releases](https://github.com/sahsisunny/devdock/releases):
+Grab the package for your operating system from the **[DevDock v1.0.0 Release](https://github.com/sahsisunny/devdock/releases/tag/v1.0.0)**:
 
-1. Open the `.dmg` and drag **DevDock.app** into **Applications** (open it from **Applications**, not from inside the DMG).
+| Platform | Packages (v1.0.0) |
+| --- | --- |
+| **macOS** (Swift 6, macOS 14+) | [`DevDock-1.0.0.dmg`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0.dmg) · [`DevDock-1.0.0-macOS.zip`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-macOS.zip) |
+| **Windows** (x64 & ARM64) | [`DevDock-1.0.0-win-x64-setup.exe`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-win-x64-setup.exe) · [`DevDock-1.0.0-win-arm64-setup.exe`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-win-arm64-setup.exe) · [`DevDock-1.0.0-win-x64-portable.exe`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-win-x64-portable.exe) · [`DevDock-1.0.0-win-arm64-portable.exe`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-win-arm64-portable.exe) · [`DevDock-1.0.0-win-x64.msi`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-win-x64.msi) · [`DevDock-1.0.0-win-x64.zip`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-win-x64.zip) · [`DevDock-1.0.0-win-arm64.zip`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-win-arm64.zip) |
+| **Linux** (x64 & ARM64) | [`DevDock-1.0.0-linux-x86_64.AppImage`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-x86_64.AppImage) · [`DevDock-1.0.0-linux-arm64.AppImage`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-arm64.AppImage) · [`DevDock-1.0.0-linux-amd64.deb`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-amd64.deb) · [`DevDock-1.0.0-linux-arm64.deb`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-arm64.deb) · [`DevDock-1.0.0-linux-x86_64.rpm`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-x86_64.rpm) · [`DevDock-1.0.0-linux-aarch64.rpm`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-aarch64.rpm) · [`DevDock-1.0.0-linux-x64.pacman`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-x64.pacman) · [`DevDock-1.0.0-linux-x64.tar.gz`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-x64.tar.gz) · [`DevDock-1.0.0-linux-arm64.tar.gz`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0-linux-arm64.tar.gz) |
+| **Checksums** | [`SHA256SUMS.txt`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/SHA256SUMS.txt) |
+
+### macOS First Launch
+
+1. Open [`DevDock-1.0.0.dmg`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/DevDock-1.0.0.dmg) and drag **DevDock.app** into **Applications** (open it from **Applications**, not from inside the DMG).
 2. Open **DevDock**. macOS says it can't verify the app — click **Done** (not **Move to Bin**).
 3. Go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**.
 4. Confirm with Touch ID or your password, then click **Open**. This is a one-time step.
@@ -36,36 +49,47 @@ Download the latest macOS installer from [Releases](https://github.com/sahsisunn
 >
 > **Advanced / alternative:** After moving **DevDock.app** to **Applications**, you can clear the quarantine attribute in Terminal: `xattr -dr com.apple.quarantine /Applications/DevDock.app`
 
-### Why this warning?
-DevDock is open source and not notarized because notarization requires a paid Apple Developer membership ($99/yr). macOS Gatekeeper stays fully enabled.
+DevDock is open source and not notarized because Apple notarization requires a paid Apple Developer membership ($99/yr). macOS Gatekeeper stays fully enabled.
 
-### Verify your download
-Download `SHA256SUMS.txt` alongside the `.dmg` or `.zip` and run:
+### Verify Your Download
+
+Download [`SHA256SUMS.txt`](https://github.com/sahsisunny/devdock/releases/download/v1.0.0/SHA256SUMS.txt) alongside your installer and run:
 
 ```bash
-shasum -a 256 -c SHA256SUMS.txt
-gh attestation verify DevDock-<VERSION>.dmg --repo sahsisunny/devdock
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+gh attestation verify DevDock-1.0.0.dmg --repo sahsisunny/devdock
 ```
 
 ## Build from Source
 
-Requires **macOS 14+** (macOS 26+ recommended for on-device Apple Intelligence) and **Swift 6** / **Xcode 16+**.
+### macOS (Native Swift 6 / Xcode 16+, macOS 14+ / macOS 26+ recommended)
 
 ```bash
 swift build && swift test
-```
-
-To build the `.app` bundle and package the styled Retina `.dmg` installer locally:
-
-```bash
 ./scripts/build-app.sh release 1.0.0 1
 ./scripts/package-dmg.sh 1.0.0
+```
+
+### Windows & Linux (Electron / Node.js 22+)
+
+```bash
+cd electron
+npm ci
+npm run dist:linux   # or npm run dist:win
+```
+
+### Landing & Download Web App (`web/`)
+
+```bash
+cd web
+npm ci
+npm run dev
 ```
 
 ## CI / Release Pipelines
 
 - **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: Runs `swift test` on every push and pull request to `main`.
-- **[`.github/workflows/release.yml`](.github/workflows/release.yml)**: Automatically runs tests, builds the release `DevDock.app`, packages `DevDock-<version>.dmg` + `DevDock-<version>-macOS.zip` + `SHA256SUMS.txt`, generates release notes from git history, and publishes a GitHub Release whenever `VERSION` is updated on `main`, a `v*` tag is pushed, or the workflow is triggered manually.
+- **[`.github/workflows/release.yml`](.github/workflows/release.yml)**: Unified release pipeline building native macOS Swift packages (`.dmg`, `-macOS.zip`), Windows packages (`.exe`, `.msi`, `.zip` for x64 & ARM64), Linux packages (`.AppImage`, `.deb`, `.rpm`, `.pacman`, `.tar.gz` for x64 & ARM64), and `SHA256SUMS.txt` whenever `VERSION` is updated on `main`, a `v*` tag is pushed, or triggered manually.
 
 ## Developer
 

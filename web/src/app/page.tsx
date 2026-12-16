@@ -98,7 +98,7 @@ const FAQS = [
   },
   {
     q: "Which operating systems and IDEs are supported?",
-    a: "DevDock supports macOS 14+ (Apple Silicon & Universal), Windows 10/11 (x64 & arm64), and Linux (AppImage, .deb, .rpm, .tar.gz). It auto-detects Antigravity IDE, Cursor, VS Code, Zed, WebStorm, IntelliJ IDEA, Android Studio, Xcode (macOS), and custom editors.",
+    a: "DevDock supports macOS 14+ (Apple Silicon & Universal), Windows 10/11 (x64 & arm64), and Linux (AppImage, .deb, .rpm, .pacman, .tar.gz). It auto-detects Antigravity IDE, Cursor, VS Code, Zed, WebStorm, IntelliJ IDEA, Android Studio, Xcode (macOS), and custom editors.",
   },
 ];
 
@@ -159,10 +159,15 @@ export default async function HomePage() {
         <section className="hero">
           <div className="container">
             <div className="pill-row">
-              <span className="pill pill-accent">
+              <a
+                href={release.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pill pill-accent"
+              >
                 <Sparkles size={14} aria-hidden="true" />
                 Release {release.tag}
-              </span>
+              </a>
               <span className="pill">
                 <Cpu size={14} aria-hidden="true" />
                 macOS (Swift) · Windows · Linux
@@ -361,6 +366,31 @@ export default async function HomePage() {
                   </a>
                 </div>
               </article>
+            </div>
+
+            <div
+              style={{
+                marginTop: "1.5rem",
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "center",
+                gap: "0.75rem",
+              }}
+            >
+              <a
+                href={release.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary btn-sm"
+              >
+                <span>GitHub Release {release.tag}</span>
+              </a>
+              <Link href="/download#all-files" className="btn btn-secondary btn-sm">
+                <span>All {release.allAssets.length} Release Files</span>
+              </Link>
+              <a href={release.checksumsUrl} className="btn btn-secondary btn-sm">
+                <span>SHA256SUMS.txt</span>
+              </a>
             </div>
           </div>
         </section>
