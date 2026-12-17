@@ -1,28 +1,63 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
-import { Download } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Download, Menu, ShieldCheck, X } from "lucide-react";
 import { REPO_LINKS } from "@/lib/release";
 
-export function SiteHeader({ dmgUrl }: { dmgUrl: string }) {
+const NAV_LINKS = [
+  { href: "/#workbench", label: "Preview" },
+  { href: "/#features", label: "Features" },
+  { href: "/#compare", label: "Platforms" },
+  { href: "/#demo", label: "Demo" },
+  { href: "/download", label: "Download" },
+] as const;
+
+export function SiteHeader({
+  dmgUrl,
+  versionTag = "v1.1.0",
+}: {
+  dmgUrl: string;
+  versionTag?: string;
+}) {
+  const pathname = usePathname();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   return (
     <header className="site-header">
       <div className="container header-inner">
-        <Link href="/" className="brand" aria-label="DevDock Home">
-          <img src="/icon.png" alt="" width={28} height={28} />
+        <Link
+          href="/"
+          className="brand"
+          aria-label="DevDock Home"
+          onClick={() => setMobileOpen(false)}
+        >
+          <img src="/icon.png" alt="" width={30} height={30} />
           <span>DevDock</span>
+          <span className="version-pill">{versionTag}</span>
         </Link>
 
         <nav aria-label="Primary">
           <ul className="nav-links">
-            <li><Link href="/#features">Features</Link></li>
-            <li><Link href="/#how-it-works">How It Works</Link></li>
-            <li><Link href="/#demo">Demo</Link></li>
-            <li><Link href="/download">Download</Link></li>
-            <li><Link href="/privacy">Privacy</Link></li>
-            <li><Link href="/terms">Terms</Link></li>
+            {NAV_LINKS.map((link) => {
+              const active = link.href === "/download" && pathname === "/download";
+              return (
+                <li key={link.href}>
+                  <Link href={link.href} aria-current={active ? "page" : undefined}>
+                    {link.label}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </nav>
 
         <div className="header-actions">
+          <span className="local-badge">
+            <ShieldCheck size={14} aria-hidden="true" />
+            100% Local
+          </span>
           <a
             href={REPO_LINKS.github}
             target="_blank"
@@ -31,12 +66,48 @@ export function SiteHeader({ dmgUrl }: { dmgUrl: string }) {
           >
             GitHub
           </a>
-          <Link href="/download" className="btn btn-primary btn-sm">
+          <a href={dmgUrl} className="btn btn-primary btn-sm">
             <Download size={15} aria-hidden="true" />
-            <span>Download</span>
-          </Link>
+            <span>Get DevDock</span>
+          </a>
         </div>
+
+        <button
+          type="button"
+          className="mobile-menu-btn"
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-navigation"
+          aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+          onClick={() => setMobileOpen((prev) => !prev)}
+        >
+          {mobileOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
+        </button>
       </div>
+
+      {mobileOpen && (
+        <nav id="mobile-navigation" aria-label="Mobile" className="mobile-drawer">
+          {NAV_LINKS.map((link) => (
+            <Link key={link.href} href={link.href} onClick={() => setMobileOpen(false)}>
+              {link.label}
+            </Link>
+          ))}
+          <Link href="/privacy" onClick={() => setMobileOpen(false)}>
+            Privacy Policy
+          </Link>
+          <Link href="/terms" onClick={() => setMobileOpen(false)}>
+            Terms &amp; Licenses
+          </Link>
+          <Link
+            href="/download"
+            onClick={() => setMobileOpen(false)}
+            className="btn btn-primary btn-sm"
+            style={{ marginTop: "0.4rem" }}
+          >
+            <Download size={15} aria-hidden="true" />
+            <span>Download {versionTag}</span>
+          </Link>
+        </nav>
+      )}
     </header>
   );
 }
@@ -46,7 +117,7 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="container footer-grid">
         <div>
-          <div className="brand" style={{ marginBottom: "0.4rem" }}>
+          <div className="brand" style={{ marginBottom: "0.45rem" }}>
             <img src="/icon.png" alt="" width={24} height={24} />
             <span>DevDock</span>
           </div>

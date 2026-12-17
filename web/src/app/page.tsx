@@ -1,5 +1,8 @@
 import Link from "next/link";
 import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
   Cpu,
   Download,
   FileText,
@@ -9,52 +12,137 @@ import {
   Laptop,
   Layers,
   LayoutGrid,
+  Lock,
   ShieldCheck,
   Sparkles,
   Terminal,
 } from "lucide-react";
+import { FaqAccordion } from "@/components/FaqAccordion";
+import { InteractiveWorkbench } from "@/components/InteractiveWorkbench";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { SmartDownloadCTA } from "@/components/SmartDownloadCTA";
 import { getLatestRelease, REPO_LINKS, SITE_URL } from "@/lib/release";
 
 export const dynamic = "force-dynamic";
 
-const FEATURES = [
+const TRUST_STRIP = [
+  { label: "100% Local-First", icon: HardDrive },
+  { label: "Zero Telemetry", icon: Lock },
+  { label: "On-Device AI (macOS)", icon: Cpu },
+  { label: "macOS · Windows · Linux", icon: Laptop },
+];
+
+const HERO_HIGHLIGHTS = [
+  { label: "Command Center", value: "5 Focused Tabs", note: "Overview · Notes · Deployments · Links · Settings" },
+  { label: "Project Notes", value: "Interactive Checklists", note: "Templates, tags, colors & pinning" },
+  { label: "Deployments", value: "GitHub Actions + Stores", note: "Smart Play Store, App Store & URL hints" },
+  { label: "Quick Launchers", value: "Desktop & Tray Widgets", note: "macOS WidgetKit + Menu Bar / System Tray" },
+] as const;
+
+const PILLARS = [
   {
     icon: Layers,
-    title: "Profiles & .code-workspace Support",
-    description:
-      "Group projects into Personal, Office, Freelance, or Learning profiles. Import Antigravity, Cursor, or VS Code .code-workspace files with custom icons and categories.",
-  },
-  {
-    icon: FolderKanban,
-    title: "Streamlined Project Command Center",
-    description:
-      "Clean 5-tab workspace for Overview, Notes, Deployments, Links & Resources, and Settings—complete with open-count tracking and quick Folder/Terminal actions.",
+    title: "Profiles & .code-workspace",
+    points: [
+      "Separate Personal, Office, Freelance & Learning contexts",
+      "Import .code-workspace manifests with folder counts",
+      "Optional unified projects root organization",
+    ],
+    href: "#workbench",
+    linkLabel: "Preview profiles",
   },
   {
     icon: FileText,
-    title: "Interactive Multi-Note Workspace",
-    description:
-      "Create multiple color-coded notes per project with templates, tag filters, pinning, clipboard copy, and interactive checklists that sync with quick-launcher widgets.",
+    title: "Interactive Notes Tab",
+    points: [
+      "Multiple color-coded notes per project",
+      "Clickable `- [ ]` checklists, tags & templates",
+      "Pin notes straight to Desktop & Tray widgets",
+    ],
+    href: "#workbench",
+    linkLabel: "Try interactive notes",
   },
   {
     icon: GitBranch,
-    title: "GitHub Actions & Smart Deployments",
-    description:
-      "View live GitHub Actions workflow runs alongside smart project-aware suggestions for Deployed URLs, Google Play Store, App Store, TestFlight, Netlify, Vercel, and Releases.",
+    title: "Actions & Smart Deployments",
+    points: [
+      "Live GitHub Actions workflow runs per repository",
+      "Auto-suggests Deployed URLs, Play Store & App Store",
+      "Multi-account GitHub CLI & PAT identity routing",
+    ],
+    href: "#workbench",
+    linkLabel: "Explore deployments",
   },
   {
     icon: LayoutGrid,
-    title: "Desktop Widget & Quick Launcher",
+    title: "Desktop & Status Widgets",
+    points: [
+      "Native macOS Desktop WidgetKit widget (Edit Widgets…)",
+      "macOS Menu Bar & Windows/Linux System Tray launcher",
+      "Independent Selected Projects, Most Opened & Favorites",
+    ],
+    href: "#download",
+    linkLabel: "Download v1.1.0",
+  },
+];
+
+const PLATFORM_COMPARISON = [
+  {
+    feature: "Local Profiles & .code-workspace",
+    macos: "Native SQLite + SwiftUI",
+    electron: "Local JSON + Electron",
+    manual: "Scattered folders",
+  },
+  {
+    feature: "Project Command Center",
+    macos: "5 tabs + Usage & Activity",
+    electron: "5 tabs + Usage & Activity",
+    manual: "None",
+  },
+  {
+    feature: "Interactive Multi-Note Checklists",
+    macos: "Included (pin & color tags)",
+    electron: "Included (pin & color tags)",
+    manual: "Separate markdown files",
+  },
+  {
+    feature: "GitHub Actions & Smart Deployments",
+    macos: "Live runs + Store/URL detection",
+    electron: "Live runs + Store/URL detection",
+    manual: "Manual browser tabs",
+  },
+  {
+    feature: "Quick Launcher & Desktop Widget",
+    macos: "WidgetKit + Menu Bar Widget",
+    electron: "OS System Tray Launcher",
+    manual: "Dock / Taskbar clutter",
+  },
+  {
+    feature: "On-Device AI Suggestions & Briefs",
+    macos: "Apple Foundation Models + Heuristics",
+    electron: "Smart local heuristics",
+    manual: "Manual entry",
+  },
+  {
+    feature: "Telemetry & Cloud Lock-In",
+    macos: "Zero telemetry · $0",
+    electron: "Zero telemetry · $0",
+    manual: "Varies",
+  },
+] as const;
+
+const FEATURES = [
+  {
+    icon: FolderKanban,
+    title: "Streamlined 5-Tab Command Center",
     description:
-      "Add native macOS WidgetKit widgets to your Desktop or launch projects and copy pinned notes from the macOS Menu Bar and Windows/Linux System Tray.",
+      "Clean Overview, Notes, Deployments, Links & Resources, and Settings tabs—with open-count tracking, git status inspection, and one-click Folder/Terminal actions.",
   },
   {
     icon: Sparkles,
     title: "On-Device Apple Intelligence (macOS)",
     description:
-      "On macOS, DevDock uses Apple Foundation Models with local heuristic fallback to suggest titles, descriptions, categories, and briefs—zero cloud AI.",
+      "On macOS, DevDock uses Apple Foundation Models with local heuristic fallback to suggest titles, descriptions, categories, and project briefs—zero cloud AI.",
   },
   {
     icon: Laptop,
@@ -64,36 +152,9 @@ const FEATURES = [
   },
   {
     icon: HardDrive,
-    title: "Local Folder Organization & Backups",
+    title: "Unified Organization & Portable Backups",
     description:
-      "Organize profile folders under one unified projects root, customize Categories & Statuses, and create or restore portable local backups anytime.",
-  },
-];
-
-const HOW_IT_WORKS = [
-  {
-    step: "01",
-    title: "Local-First Workspace Indexing",
-    detail:
-      "DevDock stores your profiles, project metadata, and .code-workspace mappings locally in DevDock Application Data without ever modifying or deleting your source files.",
-  },
-  {
-    step: "02",
-    title: "Smart IDE Launching",
-    detail:
-      "Detects installed editors on macOS, Windows, and Linux automatically and opens any project directory in your preferred IDE with one click.",
-  },
-  {
-    step: "03",
-    title: "GitHub Actions & Smart Deployments",
-    detail:
-      "Maps personal and work GitHub accounts per Profile or project, fetches live GitHub Actions workflow runs, and suggests live deployment and store links.",
-  },
-  {
-    step: "04",
-    title: "Native macOS + Cross-Platform Desktop",
-    detail:
-      "macOS runs the native Swift 6 & SwiftUI app with WidgetKit Desktop Widgets and Apple Intelligence, while Windows and Linux run the matching Electron desktop app with System Tray Quick Launcher.",
+      "Keep profile folders tidy under one root directory, customize Categories & Lifecycle Statuses, and export or restore full local backups anytime.",
   },
 ];
 
@@ -105,6 +166,10 @@ const FAQS = [
   {
     q: "Will deleting a project in DevDock delete my files on disk?",
     a: "Never. Removing a project or profile from DevDock only removes its index entry from the local store. Your source code and folders remain untouched.",
+  },
+  {
+    q: "How do the macOS Desktop Widget and Status Bar / System Tray launchers work?",
+    a: "On macOS, right-click your Desktop → Edit Widgets… and search for DevDock to place Small, Medium, or Large widgets, or use the top-right Menu Bar icon. On Windows and Linux, DevDock creates a System Tray quick launcher. Each surface supports Selected Projects, Most Opened, Favorites, Recently Opened, and Pinned Notes.",
   },
   {
     q: "What is the difference between the macOS and Windows / Linux editions?",
@@ -166,9 +231,9 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      <SiteHeader dmgUrl={release.dmgUrl} />
+      <SiteHeader dmgUrl={release.dmgUrl} versionTag={release.tag} />
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         {/* Hero */}
         <section className="hero">
           <div className="container">
@@ -179,27 +244,49 @@ export default async function HomePage() {
                 rel="noopener noreferrer"
                 className="pill pill-accent"
               >
-                <Sparkles size={14} aria-hidden="true" />
-                Release {release.tag}
+                <Sparkles size={13} aria-hidden="true" />
+                Release {release.tag} · All Platforms
               </a>
               <span className="pill">
-                <Cpu size={14} aria-hidden="true" />
-                macOS (Swift) · Windows · Linux
+                <Cpu size={13} aria-hidden="true" />
+                macOS Swift 6 · Windows · Linux
               </span>
               <span className="pill">
-                <ShieldCheck size={14} aria-hidden="true" />
+                <ShieldCheck size={13} aria-hidden="true" />
                 100% Local-First · Zero Telemetry
               </span>
             </div>
 
-            <h1>Your Developer Workspace Command Center</h1>
+            <h1>Organize every repo. Launch cleanly, anywhere.</h1>
             <p className="hero-sub">
-              Organize local projects, <code>.code-workspace</code> files, multi-account GitHub
-              repositories, and preferred IDEs into clean Profiles — built natively in Swift for
-              macOS, and available across Windows and Linux.
+              Group local projects, <code>.code-workspace</code> manifests, interactive notes,
+              GitHub Actions, and preferred IDEs into clean Profiles — native Swift 6 on macOS with
+              Desktop Widgets, and matching Electron builds on Windows &amp; Linux.
             </p>
 
             <SmartDownloadCTA release={release} />
+
+            <ul className="trust-strip">
+              {TRUST_STRIP.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <li key={item.label}>
+                    <Icon size={14} style={{ color: "var(--accent)" }} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="hero-highlights">
+              {HERO_HIGHLIGHTS.map((item) => (
+                <div key={item.label} className="highlight-card">
+                  <div className="highlight-kicker">{item.label}</div>
+                  <div className="highlight-value">{item.value}</div>
+                  <div className="highlight-note">{item.note}</div>
+                </div>
+              ))}
+            </div>
 
             <div className="screenshot-frame">
               <img
@@ -213,28 +300,98 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Features */}
-        <section id="features" className="section">
+        {/* Interactive Preview */}
+        <section id="workbench" className="section">
           <div className="container">
-            <div className="section-header">
-              <span className="section-kicker">Features</span>
-              <h2>Built for multi-project, multi-account workflows</h2>
-              <p>
-                Everything you need to switch contexts cleanly between personal side projects,
-                client work, and office repositories.
-              </p>
+            <div className="section-head-row">
+              <div className="section-header">
+                <span className="section-kicker">Interactive Preview</span>
+                <h2>Explore the {release.tag} Command Center</h2>
+                <p>
+                  Switch profiles, inspect live Git &amp; Actions state, toggle interactive checklist
+                  notes, or preview Desktop &amp; System Tray widgets.
+                </p>
+              </div>
             </div>
 
-            <div className="grid-3">
+            <InteractiveWorkbench />
+          </div>
+        </section>
+
+        {/* 4 Core Pillars */}
+        <section id="features" className="section section-banded">
+          <div className="container">
+            <div className="section-head-row">
+              <div className="section-header">
+                <span className="section-kicker">Capabilities</span>
+                <h2>Built for clarity, speed, and zero clutter</h2>
+                <p>
+                  Everything stays local on your machine with shared data semantics across macOS,
+                  Windows, and Linux.
+                </p>
+              </div>
+              <Link
+                href="/download"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.4rem",
+                  fontSize: "0.88rem",
+                  fontWeight: 600,
+                  color: "var(--accent)",
+                }}
+              >
+                Get DevDock {release.tag}
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid-4" style={{ marginBottom: "1.4rem" }}>
+              {PILLARS.map((pillar) => {
+                const Icon = pillar.icon;
+                return (
+                  <article key={pillar.title} className="pillar-card">
+                    <div>
+                      <div className="card-icon">
+                        <Icon size={18} aria-hidden="true" />
+                      </div>
+                      <h3>{pillar.title}</h3>
+                      <ul className="pillar-list">
+                        {pillar.points.map((pt) => (
+                          <li key={pt}>
+                            <Check
+                              size={14}
+                              style={{ color: "var(--emerald)", flexShrink: 0, marginTop: "0.18rem" }}
+                              aria-hidden="true"
+                            />
+                            <span>{pt}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <a href={pillar.href} className="pillar-footer">
+                      <span>{pillar.linkLabel}</span>
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </a>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="grid-2">
               {FEATURES.map((feature) => {
                 const Icon = feature.icon;
                 return (
                   <article key={feature.title} className="card">
-                    <div className="card-icon">
-                      <Icon size={20} aria-hidden="true" />
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: "1rem" }}>
+                      <div className="card-icon" style={{ marginBottom: 0, flexShrink: 0 }}>
+                        <Icon size={18} aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h3>{feature.title}</h3>
+                        <p>{feature.description}</p>
+                      </div>
                     </div>
-                    <h3>{feature.title}</h3>
-                    <p>{feature.description}</p>
                   </article>
                 );
               })}
@@ -242,51 +399,70 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* How It Works */}
-        <section id="how-it-works" className="section">
+        {/* Cross-Platform Comparison Matrix */}
+        <section id="compare" className="section">
           <div className="container">
-            <div className="section-header">
-              <span className="section-kicker">Architecture</span>
-              <h2>How DevDock works under the hood</h2>
-              <p>
-                Native AppKit &amp; SwiftUI on macOS with on-device Apple Intelligence, and a
-                matching Electron desktop experience on Windows and Linux.
-              </p>
+            <div className="section-head-row">
+              <div className="section-header">
+                <span className="section-kicker">Cross-Platform Parity</span>
+                <h2>Aligned across every OS distribution</h2>
+                <p>
+                  Native Swift 6 on macOS and Electron on Windows &amp; Linux ship together in every{" "}
+                  {release.tag} release.
+                </p>
+              </div>
             </div>
 
-            <div className="grid-2">
-              {HOW_IT_WORKS.map((item) => (
-                <article key={item.step} className="card">
-                  <span
-                    style={{
-                      display: "inline-block",
-                      fontFamily: "var(--font-mono), monospace",
-                      fontSize: "0.78rem",
-                      fontWeight: 700,
-                      color: "var(--accent)",
-                      marginBottom: "0.4rem",
-                    }}
-                  >
-                    STEP {item.step}
-                  </span>
-                  <h3>{item.title}</h3>
-                  <p>{item.detail}</p>
-                </article>
-              ))}
+            <div tabIndex={0} role="region" aria-label="Platform feature comparison" className="table-wrap">
+              <table className="compare-table">
+                <caption className="visually-hidden">
+                  Feature comparison across DevDock macOS (Swift 6), DevDock Windows &amp; Linux
+                  (Electron), and manual folder workflows
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Capability</th>
+                    <th scope="col" className="col-featured">
+                      DevDock macOS (Swift 6)
+                    </th>
+                    <th scope="col">DevDock Windows &amp; Linux</th>
+                    <th scope="col">Manual Folders / Bookmarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PLATFORM_COMPARISON.map((row) => (
+                    <tr key={row.feature}>
+                      <th scope="row" style={{ fontWeight: 600 }}>
+                        {row.feature}
+                      </th>
+                      <td className="col-featured">
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                          <CheckCircle2 size={15} aria-hidden="true" />
+                          <span>{row.macos}</span>
+                        </span>
+                      </td>
+                      <td style={{ color: "var(--text)" }}>{row.electron}</td>
+                      <td style={{ color: "var(--text-muted)" }}>{row.manual}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </section>
 
         {/* Demo Video */}
-        <section id="demo" className="section">
+        <section id="demo" className="section section-banded">
           <div className="container">
-            <div className="section-header">
-              <span className="section-kicker">Walkthrough</span>
-              <h2>See DevDock in action</h2>
-              <p>
-                Watch the walkthrough covering Profiles, Project Command Center, IDE launching, and
-                local workspace organization.
-              </p>
+            <div className="section-head-row">
+              <div className="section-header">
+                <span className="section-kicker">Walkthrough</span>
+                <h2>See DevDock in action</h2>
+                <p>
+                  Watch the walkthrough covering Profiles, Project Command Center, IDE launching,
+                  and local workspace organization.
+                </p>
+              </div>
             </div>
 
             <div className="screenshot-frame">
@@ -305,25 +481,27 @@ export default async function HomePage() {
         {/* Download & Build */}
         <section id="download" className="section">
           <div className="container">
-            <div className="section-header">
-              <span className="section-kicker">Download</span>
-              <h2>Install DevDock {release.tag}</h2>
-              <p>
-                Published {release.publishedAt}. Available natively for macOS and packaged for
-                Windows and Linux distributions.
-              </p>
+            <div className="section-head-row">
+              <div className="section-header">
+                <span className="section-kicker">Download</span>
+                <h2>Install DevDock {release.tag}</h2>
+                <p>
+                  Published {release.publishedAt}. Built natively for macOS and packaged for every
+                  major Windows and Linux distribution.
+                </p>
+              </div>
             </div>
 
             <div className="grid-3">
               <article className="card">
-                <h3>macOS (Native Swift)</h3>
+                <h3>macOS (Native Swift 6)</h3>
                 <p style={{ marginBottom: "1rem" }}>
-                  Apple Silicon &amp; Universal binary with SwiftUI, Keychain, and on-device Apple
-                  Intelligence.
+                  Apple Silicon native binary with SwiftUI, Keychain, WidgetKit Desktop Widget,
+                  Menu Bar Status Widget, and on-device Apple Intelligence.
                 </p>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
                   <a href={release.dmgUrl} className="btn btn-primary btn-sm">
-                    <Download size={15} aria-hidden="true" />
+                    <Download size={14} aria-hidden="true" />
                     <span>DMG ({release.dmgSizeLabel})</span>
                   </a>
                   <a href={release.zipUrl} className="btn btn-secondary btn-sm">
@@ -335,12 +513,12 @@ export default async function HomePage() {
               <article className="card">
                 <h3>Windows (x64 &amp; arm64)</h3>
                 <p style={{ marginBottom: "1rem" }}>
-                  NSIS setup installer, MSI package, portable executable, and ZIP archive for Windows
-                  10 and 11.
+                  NSIS setup installer, MSI package, portable executable, and ZIP archive with
+                  System Tray Quick Launcher for Windows 10 &amp; 11.
                 </p>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
                   <a href={release.winSetupUrl} className="btn btn-primary btn-sm">
-                    <Download size={15} aria-hidden="true" />
+                    <Download size={14} aria-hidden="true" />
                     <span>Setup x64 (.exe)</span>
                   </a>
                   <a href={release.winSetupArm64Url} className="btn btn-secondary btn-sm">
@@ -368,11 +546,11 @@ export default async function HomePage() {
                 <h3>Linux Distributions</h3>
                 <p style={{ marginBottom: "1rem" }}>
                   AppImage, Ubuntu/Debian (.deb), Fedora/RHEL (.rpm), Arch/Manjaro (.pacman), and
-                  tar.gz archives.
+                  tar.gz archives with System Tray Quick Launcher.
                 </p>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
                   <a href={release.linuxAppImageUrl} className="btn btn-primary btn-sm">
-                    <Download size={15} aria-hidden="true" />
+                    <Download size={14} aria-hidden="true" />
                     <span>AppImage (x86_64)</span>
                   </a>
                   <a href={release.linuxAppImageArm64Url} className="btn btn-secondary btn-sm">
@@ -431,21 +609,16 @@ export default async function HomePage() {
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="section">
-          <div className="container">
-            <div className="section-header">
-              <span className="section-kicker">FAQ</span>
-              <h2>Frequently asked questions</h2>
+        <section id="faq" className="section section-banded">
+          <div className="container" style={{ maxWidth: "820px" }}>
+            <div className="section-head-row">
+              <div className="section-header">
+                <span className="section-kicker">FAQ</span>
+                <h2>Frequently asked questions</h2>
+              </div>
             </div>
 
-            <div className="faq-list">
-              {FAQS.map((item) => (
-                <details key={item.q} className="faq-item">
-                  <summary>{item.q}</summary>
-                  <p>{item.a}</p>
-                </details>
-              ))}
-            </div>
+            <FaqAccordion items={FAQS} />
           </div>
         </section>
       </main>

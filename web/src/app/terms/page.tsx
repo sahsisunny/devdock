@@ -16,8 +16,8 @@ export default async function TermsPage() {
 
   return (
     <>
-      <SiteHeader dmgUrl={release.dmgUrl} />
-      <main className="container prose-page">
+      <SiteHeader dmgUrl={release.dmgUrl} versionTag={release.tag} />
+      <main id="main-content" tabIndex={-1} className="container prose-page">
         <h1>Terms &amp; Licenses</h1>
         <p className="lead">
           Terms of use, copyright, and third-party acknowledgments.

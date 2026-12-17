@@ -19,8 +19,8 @@ export default async function DownloadPage() {
 
   return (
     <>
-      <SiteHeader dmgUrl={release.dmgUrl} />
-      <main className="container prose-page">
+      <SiteHeader dmgUrl={release.dmgUrl} versionTag={release.tag} />
+      <main id="main-content" tabIndex={-1} className="container prose-page">
         <h1>Download DevDock {release.tag}</h1>
         <p className="lead">
           Native Swift 6 app for macOS 14+ and cross-platform desktop builds for Windows &amp; Linux.

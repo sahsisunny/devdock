@@ -18,8 +18,8 @@ const mono = JetBrains_Mono({
 export const viewport: Viewport = {
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f8fb" },
-    { media: "(prefers-color-scheme: dark)", color: "#090b10" },
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+    { media: "(prefers-color-scheme: dark)", color: "#060b16" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -99,7 +99,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`}>
-      <body>{children}</body>
+      <body>
+        <a href="#main-content" className="skip-link visually-hidden">
+          Skip to main content
+        </a>
+        {children}
+      </body>
     </html>
   );
 }
