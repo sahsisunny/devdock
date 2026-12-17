@@ -4,10 +4,7 @@ import SwiftUI
 
 enum CommandCenterTab: String, CaseIterable, Identifiable {
     case overview = "Overview"
-    case repositories = "Repositories"
-    case pullRequests = "Pull Requests"
-    case issues = "Issues"
-    case commits = "Commits"
+    case notes = "Notes"
     case deployments = "Deployments"
     case links = "Links & Resources"
     case settings = "Settings"
@@ -17,10 +14,7 @@ enum CommandCenterTab: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .overview: return "square.grid.2x2"
-        case .repositories: return "chevron.left.forwardslash.chevron.right"
-        case .pullRequests: return "arrow.triangle.pull"
-        case .issues: return "exclamationmark.circle"
-        case .commits: return "point.topleft.down.curvedto.point.bottomright.up"
+        case .notes: return "note.text"
         case .deployments: return "cloud"
         case .links: return "link"
         case .settings: return "gearshape"
@@ -30,17 +24,24 @@ enum CommandCenterTab: String, CaseIterable, Identifiable {
 
 enum DeploymentSheetMode: Identifiable {
     case create
+    case prefill(DeploymentEnvironment)
     case edit(DeploymentEnvironment)
 
     var id: String {
         switch self {
         case .create: return "create"
+        case .prefill(let dep): return "prefill-\(dep.id)"
         case .edit(let dep): return "edit-\(dep.id)"
         }
     }
 
     var existing: DeploymentEnvironment? {
         if case .edit(let dep) = self { return dep }
+        return nil
+    }
+
+    var prefillDraft: DeploymentEnvironment? {
+        if case .prefill(let dep) = self { return dep }
         return nil
     }
 }
@@ -72,8 +73,6 @@ struct ProjectCommandCenterView: View {
     @State private var showConnectRepoSheet = false
     @State private var deploymentSheetMode: DeploymentSheetMode? = nil
     @State private var linkSheetMode: LinkSheetMode? = nil
-    @State private var prFilter = "open"
-    @State private var issueFilter = "open"
 
     // Editable settings state
     @State private var isEditingProjectSettings: Bool = false
@@ -87,24 +86,17 @@ struct ProjectCommandCenterView: View {
     @State private var draftIdeId: String? = nil
     @State private var draftGitHubAccountId: String? = nil
     @State private var draftTagsText: String = ""
-    @State private var draftNotes: String = ""
     @State private var showDeleteConfirm = false
     @State private var isSuggestingDetails = false
     @State private var suggestionStatusNote: String? = nil
     @State private var aiBrief: AISummaryResult? = nil
     @State private var isGeneratingBrief = false
-    @State private var prSummary: AISummaryResult? = nil
-    @State private var isSummarizingPRs = false
-    @State private var issueSummary: AISummaryResult? = nil
-    @State private var isSummarizingIssues = false
-    @State private var commitSummary: AISummaryResult? = nil
-    @State private var isSummarizingCommits = false
     @State private var checkingDeploymentIds: Set<String> = []
     @State private var deploymentEnvFilter = "All"
     @State private var linkTypeFilter: ProjectLinkType? = nil
     @State private var quickLinkURL = ""
     @State private var quickLinkTitle = ""
-    @State private var showCustomizeTabsPopover = false
+    @State private var cachedHeaderAccent: Color? = nil
 
     private var liveProject: Project {
         store.projects.first(where: { $0.id == project.id }) ?? project
@@ -168,14 +160,8 @@ struct ProjectCommandCenterView: View {
                     switch selectedTab {
                     case .overview:
                         overviewTab
-                    case .repositories:
-                        repositoriesTab
-                    case .pullRequests:
-                        pullRequestsTab
-                    case .issues:
-                        issuesTab
-                    case .commits:
-                        commitsTab
+                    case .notes:
+                        notesTab
                     case .deployments:
                         deploymentsTab
                     case .links:
@@ -191,14 +177,32 @@ struct ProjectCommandCenterView: View {
             syncDrafts()
             await store.refreshLocalGitStatus(for: liveProject)
         }
+        .task(id: liveProject.icon) {
+            refreshHeaderAccent()
+        }
+        .onChange(of: liveProject.icon) { _, _ in
+            refreshHeaderAccent()
+        }
         .onChange(of: liveProject.directory) { _, _ in
             Task { await store.refreshLocalGitStatus(for: liveProject) }
+        }
+        .task(id: "\(liveProject.id)-\(selectedTab == .deployments)-\(projectRepos.map(\.id).joined(separator: ","))") {
+            if selectedTab == .deployments,
+               !projectRepos.isEmpty,
+               store.workflowRunsByProjectId[liveProject.id] == nil {
+                await store.fetchWorkflowRuns(for: liveProject)
+            }
         }
         .sheet(isPresented: $showConnectRepoSheet) {
             ConnectRepoSheet(store: store, project: liveProject)
         }
         .sheet(item: $deploymentSheetMode) { mode in
-            DeploymentEditorSheet(store: store, projectId: liveProject.id, existing: mode.existing)
+            DeploymentEditorSheet(
+                store: store,
+                projectId: liveProject.id,
+                existing: mode.existing,
+                prefill: mode.prefillDraft
+            )
         }
         .sheet(item: $linkSheetMode) { mode in
             ProjectLinkEditorSheet(store: store, projectId: liveProject.id, existing: mode.existing)
@@ -221,15 +225,29 @@ struct ProjectCommandCenterView: View {
     // MARK: - Header & Tab Bar
 
     private var headerAccentColor: Color {
-        if liveProject.icon.hasPrefix("/") {
-            let img = liveProject.icon.hasSuffix(".app")
-                ? NSWorkspace.shared.icon(forFile: liveProject.icon)
-                : NSImage(contentsOfFile: liveProject.icon)
-            if let dominant = img?.dominantAccentColor() {
-                return dominant
-            }
+        cachedHeaderAccent ?? workspace.map { Color(hex: $0.colorHex) } ?? .accentColor
+    }
+
+    private func refreshHeaderAccent() {
+        guard liveProject.icon.hasPrefix("/") else {
+            cachedHeaderAccent = nil
+            return
         }
-        return workspace.map { Color(hex: $0.colorHex) } ?? .accentColor
+        let img = liveProject.icon.hasSuffix(".app")
+            ? NSWorkspace.shared.icon(forFile: liveProject.icon)
+            : NSImage(contentsOfFile: liveProject.icon)
+        cachedHeaderAccent = img?.dominantAccentColor()
+    }
+
+    private func copyLocalPath() {
+        guard let path = liveProject.directory, !path.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(path, forType: .string)
+        store.lastBannerMessage = DevDockStore.BannerMessage(
+            title: "Copied Path",
+            detail: path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
+            isError: false
+        )
     }
 
     private var headerSection: some View {
@@ -273,141 +291,100 @@ struct ProjectCommandCenterView: View {
                 IconBadge(
                     systemImage: liveProject.icon,
                     color: headerAccentColor,
-                    size: 48
+                    size: 44
                 )
 
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 8) {
-                        Text(liveProject.name)
-                            .font(.system(size: 21, weight: .bold, design: .rounded))
+                HStack(spacing: 8) {
+                    Text(liveProject.name)
+                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .lineLimit(1)
 
-                        Button {
-                            try? store.toggleFavorite(liveProject)
-                        } label: {
-                            Image(systemName: liveProject.isFavorite ? "star.fill" : "star")
-                                .foregroundStyle(liveProject.isFavorite ? .yellow : .secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help(liveProject.isFavorite ? "Remove from Favorites" : "Add to Favorites")
-
-                        let resolvedStatus = store.resolvedStatus(for: liveProject)
-                        StatusPill(
-                            title: resolvedStatus.displayName,
-                            systemImage: resolvedStatus.systemImage,
-                            color: Color(hex: resolvedStatus.colorHex)
-                        )
+                    Button {
+                        try? store.toggleFavorite(liveProject)
+                    } label: {
+                        Image(systemName: liveProject.isFavorite ? "star.fill" : "star")
+                            .foregroundStyle(liveProject.isFavorite ? .yellow : .secondary)
                     }
+                    .buttonStyle(.plain)
+                    .help(liveProject.isFavorite ? "Remove from Favorites" : "Add to Favorites")
 
-                    HStack(spacing: 8) {
-                        if let workspace {
-                            Menu {
-                                ForEach(store.workspaces.filter { !$0.isArchived && $0.id != workspace.id }) { target in
-                                    Button {
-                                        try? store.moveProject(liveProject, toWorkspaceId: target.id)
-                                        draftWorkspaceId = target.id
-                                    } label: {
-                                        Label("Move to \(target.name)", systemImage: target.icon)
-                                    }
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    CompactIconView(icon: workspace.icon, color: Color(hex: workspace.colorHex), size: 14)
-                                    Text(workspace.name)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(Color(hex: workspace.colorHex))
-                                }
-                            }
-                            .menuStyle(.borderlessButton)
-                            .fixedSize()
-                            .help("Click to move project to another workspace")
-                        }
-                        if let category {
-                            Text("•  \(category.name)")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        }
-                        if let ide {
-                            Text("•  \(ide.name)")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        }
-                        if let ghAccount = store.effectiveGitHubAccount(for: liveProject) {
-                            Text("•  @\(ghAccount.accountName)")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.indigo)
-                        }
-                    }
+                    let resolvedStatus = store.resolvedStatus(for: liveProject)
+                    StatusPill(
+                        title: resolvedStatus.displayName,
+                        systemImage: resolvedStatus.systemImage,
+                        color: Color(hex: resolvedStatus.colorHex)
+                    )
                 }
 
                 Spacer()
 
-                // Icon-only quick actions with hover tooltips + Primary Open Project CTA
                 HStack(spacing: 8) {
-                    if liveProject.hasConfiguredDirectory {
-                        Button {
-                            store.openProjectInFinder(liveProject)
-                        } label: {
-                            Image(systemName: "folder")
-                                .font(.system(size: 13.5, weight: .medium))
-                                .frame(width: 34, height: 34)
-                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help("Reveal in Finder")
-
-                        Button {
-                            store.openProjectInTerminal(liveProject)
-                        } label: {
-                            Image(systemName: "terminal")
-                                .font(.system(size: 13.5, weight: .medium))
-                                .frame(width: 34, height: 34)
-                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help("Open in Terminal")
-
-                        if liveProject.ideId != nil {
+                    Menu {
+                        if liveProject.hasConfiguredDirectory {
                             Button {
-                                promptAndCreateShortcut(store: store, project: liveProject)
+                                store.openProjectInFinder(liveProject)
                             } label: {
-                                Image(systemName: "arrow.up.forward.app")
-                                    .font(.system(size: 13.5, weight: .medium))
-                                    .frame(width: 34, height: 34)
-                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                                    )
+                                Label("Reveal in Finder", systemImage: "folder")
                             }
-                            .buttonStyle(.plain)
-                            .help("Create Desktop / Folder Shortcut")
-                        }
-                    }
 
-                    if let primaryRepo, let url = URL(string: primaryRepo.repositoryUrl) {
-                        Button {
-                            NSWorkspace.shared.open(url)
-                        } label: {
-                            Image(systemName: "arrow.up.right.square")
-                                .font(.system(size: 13.5, weight: .medium))
-                                .frame(width: 34, height: 34)
-                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-                                )
+                            Button {
+                                store.openProjectInTerminal(liveProject)
+                            } label: {
+                                Label("Open in Terminal", systemImage: "terminal")
+                            }
+
+                            if liveProject.ideId != nil {
+                                Button {
+                                    promptAndCreateShortcut(store: store, project: liveProject)
+                                } label: {
+                                    Label("Create Shortcut…", systemImage: "arrow.up.forward.app")
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .help("Open Repository on GitHub")
+
+                        if let primaryRepo, let url = URL(string: primaryRepo.repositoryUrl) {
+                            Button {
+                                NSWorkspace.shared.open(url)
+                            } label: {
+                                Label("Open Repository on GitHub", systemImage: "arrow.up.right.square")
+                            }
+                        }
+
+                        if liveProject.hasConfiguredDirectory {
+                            Button {
+                                copyLocalPath()
+                            } label: {
+                                Label("Copy Local Path", systemImage: "doc.on.doc")
+                            }
+                        }
+
+                        Divider()
+
+                        Button {
+                            syncDrafts()
+                            selectedTab = .settings
+                            isEditingProjectSettings = true
+                        } label: {
+                            Label("Edit Project Settings", systemImage: "slider.horizontal.3")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 34, height: 34)
+                            .background(
+                                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
+                                    .fill(Color.primary.opacity(0.06))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                            )
                     }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Project Actions")
 
                     Button {
                         store.openProjectInIDE(liveProject)
@@ -451,133 +428,53 @@ struct ProjectCommandCenterView: View {
 
     private func badgeCount(for tab: CommandCenterTab) -> Int? {
         switch tab {
-        case .repositories: return projectRepos.isEmpty ? nil : projectRepos.count
-        case .pullRequests:
-            let open = projectPRs.filter { $0.state == "open" }.count
-            return open > 0 ? open : nil
-        case .issues:
-            let open = projectIssues.filter { $0.state == "open" }.count
-            return open > 0 ? open : nil
+        case .notes:
+            let count = store.notes(for: liveProject.id).count
+            return count > 0 ? count : nil
         case .deployments: return projectDeployments.isEmpty ? nil : projectDeployments.count
         case .links: return projectLinks.isEmpty ? nil : projectLinks.count
         default: return nil
         }
     }
 
-    private var displayedTabs: [CommandCenterTab] {
-        guard let custom = liveProject.visibleTabs else {
-            return CommandCenterTab.allCases
-        }
-        return CommandCenterTab.allCases.filter { tab in
-            tab == .overview || tab == .settings || custom.contains(tab.rawValue)
-        }
-    }
-
-    private func isTabVisible(_ tab: CommandCenterTab) -> Bool {
-        if tab == .overview || tab == .settings { return true }
-        guard let custom = liveProject.visibleTabs else { return true }
-        return custom.contains(tab.rawValue)
-    }
-
-    private func toggleTab(_ tab: CommandCenterTab) {
-        guard tab != .overview && tab != .settings else { return }
-        var current = liveProject.visibleTabs ?? CommandCenterTab.allCases.map(\.rawValue)
-        if current.contains(tab.rawValue) {
-            current.removeAll { $0 == tab.rawValue }
-            if selectedTab == tab {
-                selectedTab = .overview
-            }
-        } else {
-            current.append(tab.rawValue)
-        }
-        var updated = liveProject
-        updated.visibleTabs = current
-        try? store.updateProject(updated)
-    }
-
     private var tabBar: some View {
-        HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(displayedTabs) { tab in
-                        let isSelected = selectedTab == tab
-                        Button {
-                            selectedTab = tab
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: tab.systemImage)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                Text(tab.rawValue)
-                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                                if let count = badgeCount(for: tab) {
-                                    Text("\(count)")
-                                        .font(.system(size: 10.5, weight: .bold))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(
-                                            (isSelected ? Color.accentColor : Color.primary).opacity(0.14),
-                                            in: Capsule()
-                                        )
-                                }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(CommandCenterTab.allCases) { tab in
+                    let isSelected = selectedTab == tab
+                    Button {
+                        selectedTab = tab
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: tab.systemImage)
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Text(tab.rawValue)
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                            if let count = badgeCount(for: tab) {
+                                Text("\(count)")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(
+                                        (isSelected ? Color.accentColor : Color.primary).opacity(0.14),
+                                        in: Capsule()
+                                    )
                             }
-                            .foregroundStyle(isSelected ? Color.primary : .secondary)
-                            .padding(.horizontal, 12)
-                            .frame(height: 30)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(isSelected ? Color.accentColor.opacity(0.35) : Color.clear, lineWidth: 1)
-                            )
                         }
-                        .buttonStyle(.plain)
+                        .foregroundStyle(isSelected ? Color.primary : .secondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(isSelected ? Color.accentColor.opacity(0.35) : Color.clear, lineWidth: 1)
+                        )
                     }
+                    .buttonStyle(.plain)
                 }
-            }
-
-            Button {
-                showCustomizeTabsPopover.toggle()
-            } label: {
-                Label("Tabs", systemImage: "slider.horizontal.3")
-                    .font(.system(size: 11.5, weight: .medium))
-            }
-            .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
-            .help("Choose which tabs are visible for this project")
-            .popover(isPresented: $showCustomizeTabsPopover, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Visible Tabs for \(liveProject.name)")
-                        .font(.system(size: 13, weight: .semibold))
-
-                    ForEach(CommandCenterTab.allCases.filter { $0 != .overview && $0 != .settings }) { tab in
-                        Toggle(isOn: Binding(
-                            get: { isTabVisible(tab) },
-                            set: { _ in toggleTab(tab) }
-                        )) {
-                            Label(tab.rawValue, systemImage: tab.systemImage)
-                                .font(.system(size: 12.5))
-                        }
-                        .toggleStyle(.checkbox)
-                    }
-
-                    Divider()
-
-                    HStack {
-                        Text("Overview & Settings are always visible.")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Show All") {
-                            var updated = liveProject
-                            updated.visibleTabs = nil
-                            try? store.updateProject(updated)
-                        }
-                        .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
-                    }
-                }
-                .padding(14)
-                .frame(width: 280)
             }
         }
         .padding(.horizontal, 24)
@@ -588,18 +485,79 @@ struct ProjectCommandCenterView: View {
     // MARK: - 1. Overview Tab
 
     private var overviewTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if !liveProject.description.isEmpty {
-                SurfaceCard(padding: 16, cornerRadius: DevDockMetrics.cardCornerRadius) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("About")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Text(liveProject.description)
+        let trimmedDescription = liveProject.description.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return VStack(alignment: .leading, spacing: 16) {
+            // Compact Summary & Key Details
+            SurfaceCard(padding: 16, cornerRadius: DevDockMetrics.cardCornerRadius) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !trimmedDescription.isEmpty {
+                        Text(trimmedDescription)
                             .font(.system(size: 13.5))
+                            .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+
+                    HStack(spacing: 10) {
+                        if let workspace {
+                            Label(workspace.name, systemImage: workspace.icon)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(Color(hex: workspace.colorHex))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color(hex: workspace.colorHex).opacity(0.12), in: Capsule())
+                        }
+
+                        if let ide {
+                            HStack(spacing: 5) {
+                                IDEIconView(ide: ide, size: 14)
+                                Text(ide.name)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.primary.opacity(0.05), in: Capsule())
+                        }
+
+                        if liveProject.hasConfiguredDirectory, let dir = liveProject.directory {
+                            HStack(spacing: 5) {
+                                Image(systemName: "folder")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                Text(dir.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.primary.opacity(0.05), in: Capsule())
+                        }
+
+                        Spacer(minLength: 4)
+
+                        Text("Opened \(liveProject.openCount)×  ·  \(liveProject.lastOpenedAt.map { "Last \($0.relativeFormatted)" } ?? "Never opened")")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
+            }
+
+            // Local Git, Repository, Deployments & Pinned Resources (2x2 clean grid)
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(), spacing: 14, alignment: .top),
+                    GridItem(.flexible(), spacing: 14, alignment: .top)
+                ],
+                spacing: 14
+            ) {
+                localGitCard
+                primaryRepoSummaryCard
+                deploymentsOverviewCard
+                pinnedResourcesOverviewCard
             }
 
             // Apple Intelligence Project Brief
@@ -645,56 +603,20 @@ struct ProjectCommandCenterView: View {
                             }
                         }
                     } else {
-                        Text("Generate an on-device summary combining your local Git status, open PRs, issues, commits, and notes.")
+                        Text("Generate an on-device summary combining your local Git status, repository activity, and notes.")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
-
-            // Local Git & Primary Repository (50/50 balanced 2-column grid)
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 14, alignment: .top),
-                    GridItem(.flexible(), spacing: 14, alignment: .top)
-                ],
-                spacing: 14
-            ) {
-                localGitCard
-                primaryRepoSummaryCard
-                deploymentsOverviewCard
-                pinnedResourcesOverviewCard
-            }
-
-            // Notes
-            SurfaceCard(padding: 16, cornerRadius: DevDockMetrics.cardCornerRadius) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        SectionHeader(title: "Project Notes", systemImage: "note.text", color: .purple)
-                        Spacer()
-                        Button("Save Notes") {
-                            var updated = liveProject
-                            updated.notes = draftNotes
-                            try? store.updateProject(updated)
-                        }
-                        .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
-                        .disabled(draftNotes == liveProject.notes)
-                    }
-
-                    TextEditor(text: $draftNotes)
-                        .font(.system(size: 13))
-                        .frame(minHeight: 100)
-                        .scrollContentBackground(.hidden)
-                        .padding(10)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                        )
-                }
-            }
         }
+    }
+
+    // MARK: - 2. Notes Tab
+
+    private var notesTab: some View {
+        ProjectNotesView(store: store, project: liveProject)
     }
 
     private var deploymentsOverviewCard: some View {
@@ -877,6 +799,44 @@ struct ProjectCommandCenterView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .help("Sync Repository")
+
+                        Menu {
+                            if let url = URL(string: primaryRepo.repositoryUrl) {
+                                Button {
+                                    NSWorkspace.shared.open(url)
+                                } label: {
+                                    Label("Open on GitHub", systemImage: "arrow.up.right.square")
+                                }
+                            }
+                            Button {
+                                showConnectRepoSheet = true
+                            } label: {
+                                Label("Connect Another Repository…", systemImage: "plus")
+                            }
+                            if liveProject.hasConfiguredDirectory {
+                                Button {
+                                    Task {
+                                        _ = try? await store.detectAndConnectLocalGitHubRepo(for: liveProject)
+                                    }
+                                } label: {
+                                    Label("Detect from Local Git", systemImage: "arrow.branch")
+                                }
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                try? store.disconnectRepository(primaryRepo)
+                            } label: {
+                                Label("Disconnect Repository", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help("Repository Actions")
                     }
                 }
 
@@ -912,10 +872,20 @@ struct ProjectCommandCenterView: View {
                         Text("No GitHub repository connected to this project.")
                             .font(.system(size: 12.5))
                             .foregroundStyle(.secondary)
-                        Button("Connect Repository") {
-                            showConnectRepoSheet = true
+                        HStack(spacing: 8) {
+                            Button("Connect Repository") {
+                                showConnectRepoSheet = true
+                            }
+                            .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+                            if liveProject.hasConfiguredDirectory {
+                                Button("Detect from Local Git") {
+                                    Task {
+                                        _ = try? await store.detectAndConnectLocalGitHubRepo(for: liveProject)
+                                    }
+                                }
+                                .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+                            }
                         }
-                        .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
                     }
                 }
                 Spacer(minLength: 0)
@@ -924,443 +894,20 @@ struct ProjectCommandCenterView: View {
         }
     }
 
-    // MARK: - 2. Repositories Tab
-
-    private var repositoriesTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Connected Repositories (\(projectRepos.count))")
-                    .font(.system(size: 18, weight: .semibold))
-                Spacer()
-                if liveProject.hasConfiguredDirectory {
-                    Button {
-                        Task {
-                            _ = try? await store.detectAndConnectLocalGitHubRepo(for: liveProject)
-                        }
-                    } label: {
-                        Label("Detect from Local Git", systemImage: "arrow.branch")
-                    }
-                    .buttonStyle(.bordered)
-                }
-                if !projectRepos.isEmpty {
-                    Button {
-                        Task { await store.syncAllRepositories(for: liveProject.id) }
-                    } label: {
-                        Label("Refresh All", systemImage: "arrow.clockwise")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(isSyncingAnyRepo)
-                }
-                Button {
-                    showConnectRepoSheet = true
-                } label: {
-                    Label("Connect Repository", systemImage: "plus")
-                }
-                .buttonStyle(.borderedProminent)
-            }
-
-            if projectRepos.isEmpty {
-                SurfaceCard(padding: 36) {
-                    ContentUnavailableView {
-                        Label("No Repositories Connected", systemImage: "chevron.left.forwardslash.chevron.right")
-                    } description: {
-                        Text("Associate one or more GitHub repositories (e.g., frontend, backend, mobile) with this project.")
-                    } actions: {
-                        Button("Connect Repository") {
-                            showConnectRepoSheet = true
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                }
-            } else {
-                ForEach(projectRepos) { repo in
-                    let cache = store.repositoryCaches[repo.id]
-                    SurfaceCard(padding: 16) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 8) {
-                                        Text(repo.fullName)
-                                            .font(.system(size: 15, weight: .semibold))
-                                        if repo.isPrimary {
-                                            StatusPill(title: "Primary", systemImage: "star.fill", color: .indigo)
-                                        }
-                                        if let cache {
-                                            StatusPill(title: cache.visibility.capitalized, color: .secondary)
-                                        }
-                                        if let lang = cache?.primaryLanguage {
-                                            StatusPill(title: lang, color: .blue)
-                                        }
-                                    }
-                                    if let desc = cache?.description, !desc.isEmpty {
-                                        Text(desc)
-                                            .font(.system(size: 12.5))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                Spacer()
-                                HStack(spacing: 8) {
-                                    if !repo.isPrimary {
-                                        Button("Set Primary") {
-                                            try? store.setPrimaryRepository(repo)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
-                                    }
-                                    Button {
-                                        Task { await store.syncRepository(repo) }
-                                    } label: {
-                                        if store.syncingRepositoryIds.contains(repo.id) {
-                                            ProgressView().controlSize(.small)
-                                        } else {
-                                            Image(systemName: "arrow.clockwise")
-                                        }
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-
-                                    if let url = URL(string: repo.repositoryUrl) {
-                                        Button {
-                                            NSWorkspace.shared.open(url)
-                                        } label: {
-                                            Image(systemName: "arrow.up.right.square")
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
-                                    }
-
-                                    Button {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(repo.repositoryUrl, forType: .string)
-                                    } label: {
-                                        Image(systemName: "doc.on.doc")
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                    .help("Copy Repository URL")
-
-                                    Button(role: .destructive) {
-                                        try? store.disconnectRepository(repo)
-                                    } label: {
-                                        Image(systemName: "trash")
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                }
-                            }
-
-                            if let cache {
-                                HStack(spacing: 16) {
-                                    Label("\(cache.starsCount) stars", systemImage: "star")
-                                    Label("\(cache.forksCount) forks", systemImage: "tuningfork")
-                                    Label("\(cache.openPullRequestsCount) open PRs", systemImage: "arrow.triangle.pull")
-                                    Label("\(cache.openIssuesCount) open issues", systemImage: "exclamationmark.circle")
-                                    if let branch = repo.defaultBranch {
-                                        Label(branch, systemImage: "arrow.branch")
-                                    }
-                                }
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-
-                                SyncFreshnessView(lastSyncedAt: cache.lastSyncedAt, error: store.syncErrors[repo.id])
-                            } else if let error = store.syncErrors[repo.id] {
-                                SyncFreshnessView(lastSyncedAt: nil, error: error)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - 3. Pull Requests Tab
-
-    private var pullRequestsTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Pull Requests")
-                    .font(.system(size: 18, weight: .semibold))
-                Spacer()
-                Picker("Filter", selection: $prFilter) {
-                    Text("Open").tag("open")
-                    Text("Merged").tag("merged")
-                    Text("Closed").tag("closed")
-                    Text("All").tag("all")
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 280)
-
-                Button {
-                    Task {
-                        isSummarizingPRs = true
-                        let lines = projectPRs.filter { prFilter == "all" || $0.state == prFilter }
-                            .map { "#\($0.number) [\($0.state)] \($0.title) by \($0.author) (\($0.sourceBranch)->\($0.targetBranch))" }
-                        prSummary = await ProjectSuggestionService.summarizeItems(title: "Pull Requests", items: lines)
-                        isSummarizingPRs = false
-                    }
-                } label: {
-                    if isSummarizingPRs { ProgressView().controlSize(.small) }
-                    else { Label("Summarize", systemImage: "sparkles") }
-                }
-                .buttonStyle(.bordered)
-                .disabled(projectPRs.isEmpty || isSummarizingPRs)
-
-                Button {
-                    Task { await store.syncAllRepositories(for: liveProject.id) }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.bordered)
-                .disabled(projectRepos.isEmpty || isSyncingAnyRepo)
-            }
-
-            if let prSummary {
-                AISummaryBanner(result: prSummary) { self.prSummary = nil }
-            }
-
-            if projectRepos.isEmpty {
-                missingRepoPlaceholder(feature: "Pull Requests")
-            } else {
-                let filtered = projectPRs.filter { prFilter == "all" || $0.state == prFilter }
-                if filtered.isEmpty {
-                    SurfaceCard(padding: 32) {
-                        ContentUnavailableView("No \(prFilter == "all" ? "" : prFilter.capitalized) Pull Requests", systemImage: "arrow.triangle.pull")
-                    }
-                } else {
-                    SurfaceCard(padding: 0) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, pr in
-                                HStack(spacing: 12) {
-                                    Image(systemName: pr.isMerged ? "arrow.triangle.merge" : "arrow.triangle.pull")
-                                        .foregroundStyle(pr.isMerged ? .purple : (pr.state == "open" ? .green : .red))
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack(spacing: 6) {
-                                            Text("#\(pr.number)")
-                                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                                .foregroundStyle(.secondary)
-                                            Text(pr.title)
-                                                .font(.system(size: 13.5, weight: .medium))
-                                            if pr.isDraft {
-                                                StatusPill(title: "Draft", color: .secondary)
-                                            }
-                                        }
-                                        HStack(spacing: 8) {
-                                            Text("by \(pr.author)")
-                                            Text("•")
-                                            Text("\(pr.sourceBranch) → \(pr.targetBranch)")
-                                                .font(.system(size: 11, design: .monospaced))
-                                            Text("• Updated \(pr.updatedAt.relativeFormatted)")
-                                        }
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if let url = URL(string: pr.htmlUrl) {
-                                        Button("Open on GitHub") {
-                                            NSWorkspace.shared.open(url)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                                if idx < filtered.count - 1 { Divider() }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - 4. Issues Tab
-
-    private var issuesTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Issues")
-                    .font(.system(size: 18, weight: .semibold))
-                Spacer()
-                Picker("Filter", selection: $issueFilter) {
-                    Text("Open").tag("open")
-                    Text("Closed").tag("closed")
-                    Text("All").tag("all")
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 220)
-
-                Button {
-                    Task {
-                        isSummarizingIssues = true
-                        let lines = projectIssues.filter { issueFilter == "all" || $0.state == issueFilter }
-                            .map { "#\($0.number) [\($0.state)] \($0.title) labels: \($0.labels.joined(separator: ","))" }
-                        issueSummary = await ProjectSuggestionService.summarizeItems(title: "Issues", items: lines)
-                        isSummarizingIssues = false
-                    }
-                } label: {
-                    if isSummarizingIssues { ProgressView().controlSize(.small) }
-                    else { Label("Summarize", systemImage: "sparkles") }
-                }
-                .buttonStyle(.bordered)
-                .disabled(projectIssues.isEmpty || isSummarizingIssues)
-
-                Button {
-                    Task { await store.syncAllRepositories(for: liveProject.id) }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.bordered)
-                .disabled(projectRepos.isEmpty || isSyncingAnyRepo)
-            }
-
-            if let issueSummary {
-                AISummaryBanner(result: issueSummary) { self.issueSummary = nil }
-            }
-
-            if projectRepos.isEmpty {
-                missingRepoPlaceholder(feature: "Issues")
-            } else {
-                let filtered = projectIssues.filter { issueFilter == "all" || $0.state == issueFilter }
-                if filtered.isEmpty {
-                    SurfaceCard(padding: 32) {
-                        ContentUnavailableView("No \(issueFilter == "all" ? "" : issueFilter.capitalized) Issues", systemImage: "exclamationmark.circle")
-                    }
-                } else {
-                    SurfaceCard(padding: 0) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, issue in
-                                HStack(spacing: 12) {
-                                    Image(systemName: issue.state == "open" ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                                        .foregroundStyle(issue.state == "open" ? .green : .purple)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        HStack(spacing: 6) {
-                                            Text("#\(issue.number)")
-                                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                                .foregroundStyle(.secondary)
-                                            Text(issue.title)
-                                                .font(.system(size: 13.5, weight: .medium))
-                                        }
-                                        HStack(spacing: 6) {
-                                            ForEach(issue.labels.prefix(4), id: \.self) { label in
-                                                StatusPill(title: label, color: .blue)
-                                            }
-                                            if let milestone = issue.milestone {
-                                                Text("Milestone: \(milestone)")
-                                                    .font(.system(size: 11))
-                                                    .foregroundStyle(.secondary)
-                                            }
-                                            Text("Updated \(issue.updatedAt.relativeFormatted)")
-                                                .font(.system(size: 11))
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Spacer()
-                                    if let url = URL(string: issue.htmlUrl) {
-                                        Button("Open on GitHub") {
-                                            NSWorkspace.shared.open(url)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                                if idx < filtered.count - 1 { Divider() }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - 5. Commits Tab
-
-    private var commitsTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Recent Commits")
-                    .font(.system(size: 18, weight: .semibold))
-                Spacer()
-                Button {
-                    Task {
-                        isSummarizingCommits = true
-                        let lines = projectCommits.map { "\($0.shortSha) by \($0.author): \($0.message)" }
-                        commitSummary = await ProjectSuggestionService.summarizeItems(title: "Recent Commits", items: lines)
-                        isSummarizingCommits = false
-                    }
-                } label: {
-                    if isSummarizingCommits { ProgressView().controlSize(.small) }
-                    else { Label("Summarize Changes", systemImage: "sparkles") }
-                }
-                .buttonStyle(.bordered)
-                .disabled(projectCommits.isEmpty || isSummarizingCommits)
-
-                Button {
-                    Task { await store.syncAllRepositories(for: liveProject.id) }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.bordered)
-                .disabled(projectRepos.isEmpty || isSyncingAnyRepo)
-            }
-
-            if let commitSummary {
-                AISummaryBanner(result: commitSummary) { self.commitSummary = nil }
-            }
-
-            if projectRepos.isEmpty {
-                missingRepoPlaceholder(feature: "Commits")
-            } else if projectCommits.isEmpty {
-                SurfaceCard(padding: 32) {
-                    ContentUnavailableView("No Cached Commits", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
-                }
-            } else {
-                SurfaceCard(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(projectCommits.enumerated()), id: \.element.id) { idx, commit in
-                            HStack(spacing: 12) {
-                                Text(commit.shortSha)
-                                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(commit.message)
-                                        .font(.system(size: 13.5, weight: .medium))
-                                        .lineLimit(1)
-                                    Text("\(commit.author) • \(commit.committedAt.relativeFormatted)")
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if let url = URL(string: commit.htmlUrl) {
-                                    Button("View") {
-                                        NSWorkspace.shared.open(url)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            if idx < projectCommits.count - 1 { Divider() }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - 6. Deployments Tab
+    // MARK: - 3. Deployments Tab
 
     private var deploymentsTab: some View {
         let suggestedDeployments = ProjectResourceService.suggestDeployments(
             for: liveProject,
             category: category,
+            repos: projectRepos,
             existingDeployments: projectDeployments
         )
+        let localWorkflowFiles = ProjectResourceService.detectLocalWorkflowFiles(in: liveProject.directory)
+        let workflowRuns = store.workflowRunsByProjectId[liveProject.id] ?? []
+        let isLoadingWorkflows = store.loadingWorkflowProjectIds.contains(liveProject.id)
+        let workflowError = store.workflowErrorsByProjectId[liveProject.id]
+
         let filteredDeployments = projectDeployments.filter {
             deploymentEnvFilter == "All" || $0.environmentType == deploymentEnvFilter
         }
@@ -1368,9 +915,9 @@ struct ProjectCommandCenterView: View {
         return VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Deployment Environments")
+                    Text("Deployments, Stores & CI/CD")
                         .font(.system(size: 18, weight: .semibold))
-                    Text("Manually registered URLs are marked Configured until verified with Check Health.")
+                    Text("Track deployed URLs, App Store & Play Store listings, and live GitHub Actions runs.")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -1390,15 +937,26 @@ struct ProjectCommandCenterView: View {
                 Button {
                     deploymentSheetMode = .create
                 } label: {
-                    Label("Add Environment", systemImage: "plus")
+                    Label("Add URL / Store", systemImage: "plus")
                 }
                 .buttonStyle(.borderedProminent)
             }
 
+            // GitHub Actions Section
+            if !projectRepos.isEmpty || !localWorkflowFiles.isEmpty {
+                githubActionsSection(
+                    workflowRuns: workflowRuns,
+                    localWorkflowFiles: localWorkflowFiles,
+                    isLoading: isLoadingWorkflows,
+                    error: workflowError
+                )
+            }
+
+            // Smart Suggestions (Deployed URLs, Play Store, App Store, GitHub Actions/Releases)
             if !suggestedDeployments.isEmpty {
                 SurfaceCard(padding: 14) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Label("Smart Suggestions for \(category?.name ?? liveProject.name)", systemImage: "sparkles")
+                        Label("Suggested Deployments & Store Links", systemImage: "sparkles")
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.purple)
 
@@ -1406,7 +964,7 @@ struct ProjectCommandCenterView: View {
                             HStack(spacing: 8) {
                                 ForEach(suggestedDeployments) { suggestion in
                                     Button {
-                                        let dep = DeploymentEnvironment(
+                                        let draft = DeploymentEnvironment(
                                             projectId: liveProject.id,
                                             name: suggestion.name,
                                             environmentType: suggestion.environmentType,
@@ -1414,10 +972,14 @@ struct ProjectCommandCenterView: View {
                                             url: suggestion.url,
                                             status: .configured
                                         )
-                                        try? store.saveDeployment(dep)
+                                        if suggestion.needsUserURL {
+                                            deploymentSheetMode = .prefill(draft)
+                                        } else {
+                                            try? store.saveDeployment(draft)
+                                        }
                                     } label: {
                                         HStack(spacing: 6) {
-                                            Image(systemName: "plus.circle.fill")
+                                            Image(systemName: suggestion.needsUserURL ? "plus.circle" : "plus.circle.fill")
                                                 .foregroundStyle(Color.accentColor)
                                             VStack(alignment: .leading, spacing: 1) {
                                                 Text(suggestion.name)
@@ -1442,7 +1004,7 @@ struct ProjectCommandCenterView: View {
             if !projectDeployments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(["All", "Production", "Staging", "Preview", "Development", "Custom"], id: \.self) { env in
+                        ForEach(["All", "Production", "Staging", "Play Store", "App Store", "CI/CD", "Distribution", "Custom"], id: \.self) { env in
                             FilterChip(title: env, color: .accentColor, isSelected: deploymentEnvFilter == env) {
                                 deploymentEnvFilter = env
                             }
@@ -1452,16 +1014,52 @@ struct ProjectCommandCenterView: View {
             }
 
             if filteredDeployments.isEmpty {
-                SurfaceCard(padding: 36) {
+                SurfaceCard(padding: 32) {
                     ContentUnavailableView {
-                        Label("No Environments", systemImage: "cloud")
+                        Label("No Deployments or Store Links Yet", systemImage: "cloud")
                     } description: {
-                        Text("Add Development, Preview, Staging, or Production URLs or pick a smart suggestion above.")
+                        Text("Add your deployed website/API URL, Google Play Store or App Store link, or pick a suggestion above.")
                     } actions: {
-                        Button("Add Environment") {
-                            deploymentSheetMode = .create
+                        HStack(spacing: 8) {
+                            Button("Add Deployed URL") {
+                                deploymentSheetMode = .prefill(
+                                    DeploymentEnvironment(
+                                        projectId: liveProject.id,
+                                        name: "Deployed URL",
+                                        environmentType: "Production",
+                                        provider: "Deployed URL",
+                                        url: "https://"
+                                    )
+                                )
+                            }
+                            .buttonStyle(DevDockPrimaryButtonStyle(compact: true))
+
+                            Button("Add Play Store") {
+                                deploymentSheetMode = .prefill(
+                                    DeploymentEnvironment(
+                                        projectId: liveProject.id,
+                                        name: "Google Play Store",
+                                        environmentType: "Play Store",
+                                        provider: "Google Play Store",
+                                        url: "https://play.google.com/store/apps/details?id="
+                                    )
+                                )
+                            }
+                            .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+
+                            Button("Add App Store") {
+                                deploymentSheetMode = .prefill(
+                                    DeploymentEnvironment(
+                                        projectId: liveProject.id,
+                                        name: "App Store",
+                                        environmentType: "App Store",
+                                        provider: "App Store",
+                                        url: "https://apps.apple.com/app/"
+                                    )
+                                )
+                            }
+                            .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
                         }
-                        .buttonStyle(.borderedProminent)
                     }
                 }
             } else {
@@ -1469,7 +1067,12 @@ struct ProjectCommandCenterView: View {
                     ForEach(filteredDeployments) { dep in
                         SurfaceCard(padding: 16) {
                             VStack(alignment: .leading, spacing: 10) {
-                                HStack {
+                                HStack(spacing: 10) {
+                                    IconBadge(
+                                        systemImage: deploymentIcon(for: dep),
+                                        color: deploymentTint(for: dep),
+                                        size: 32
+                                    )
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(dep.name)
                                             .font(.system(size: 15, weight: .semibold))
@@ -1485,6 +1088,7 @@ struct ProjectCommandCenterView: View {
                                     .font(.system(size: 12, design: .monospaced))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
+                                    .truncationMode(.middle)
 
                                 if let branch = dep.branch, !branch.isEmpty {
                                     Label(branch, systemImage: "arrow.branch")
@@ -1543,6 +1147,169 @@ struct ProjectCommandCenterView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func githubActionsSection(
+        workflowRuns: [GitHubWorkflowRun],
+        localWorkflowFiles: [String],
+        isLoading: Bool,
+        error: String?
+    ) -> some View {
+        SurfaceCard(padding: 16, cornerRadius: DevDockMetrics.cardCornerRadius, topAccentColor: .indigo) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    SectionHeader(
+                        title: "GitHub Actions",
+                        systemImage: "bolt.circle.fill",
+                        color: .indigo,
+                        count: workflowRuns.isEmpty ? nil : workflowRuns.count
+                    )
+
+                    if !localWorkflowFiles.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 5) {
+                                ForEach(localWorkflowFiles, id: \.self) { wf in
+                                    Text(wf)
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.primary.opacity(0.06), in: Capsule())
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer()
+
+                    if let primaryRepo, let actionsURL = URL(string: "\(primaryRepo.repositoryUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/actions") {
+                        Button {
+                            NSWorkspace.shared.open(actionsURL)
+                        } label: {
+                            Label("Open Actions", systemImage: "arrow.up.right.square")
+                        }
+                        .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+                    }
+
+                    if !projectRepos.isEmpty {
+                        Button {
+                            Task { await store.fetchWorkflowRuns(for: liveProject) }
+                        } label: {
+                            if isLoading {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Label("Fetch Runs", systemImage: "arrow.clockwise")
+                            }
+                        }
+                        .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+                        .disabled(isLoading)
+                    } else if liveProject.hasConfiguredDirectory {
+                        Button("Connect GitHub Repo") {
+                            Task {
+                                if let _ = try? await store.detectAndConnectLocalGitHubRepo(for: liveProject) {
+                                    await store.fetchWorkflowRuns(for: liveProject)
+                                } else {
+                                    showConnectRepoSheet = true
+                                }
+                            }
+                        }
+                        .buttonStyle(DevDockPrimaryButtonStyle(compact: true))
+                    }
+                }
+
+                if let error {
+                    Label("Could not fetch GitHub Actions runs: \(error)", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.orange)
+                }
+
+                if projectRepos.isEmpty {
+                    Text("Detected local workflow files in `.github/workflows/`. Connect the GitHub repository to fetch live workflow runs.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                } else if isLoading && workflowRuns.isEmpty {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Fetching latest GitHub Actions workflow runs...")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                    }
+                } else if workflowRuns.isEmpty {
+                    Text("No GitHub Actions runs found for connected repositories yet.")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(spacing: 0) {
+                        let visibleRuns = Array(workflowRuns.prefix(6))
+                        ForEach(Array(visibleRuns.enumerated()), id: \.element.id) { idx, run in
+                            HStack(spacing: 10) {
+                                Image(systemName: run.statusSystemImage)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Color(hex: run.statusColorHex))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(run.name)
+                                            .font(.system(size: 13, weight: .semibold))
+                                        Text("#\(run.runNumber)")
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                        StatusPill(title: run.displayState, color: Color(hex: run.statusColorHex))
+                                        if let branch = run.headBranch, !branch.isEmpty {
+                                            Text(branch)
+                                                .font(.system(size: 10.5, design: .monospaced))
+                                                .foregroundStyle(.secondary)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Color.primary.opacity(0.06), in: Capsule())
+                                        }
+                                    }
+                                    Text("\(run.displayTitle)  ·  \(run.event)  ·  \(run.updatedAt.relativeFormatted)")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer()
+
+                                if let url = URL(string: run.htmlUrl) {
+                                    Button("View Run") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+                                }
+                            }
+                            .padding(.vertical, 8)
+
+                            if idx < visibleRuns.count - 1 {
+                                Divider().opacity(0.45)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func deploymentIcon(for dep: DeploymentEnvironment) -> String {
+        let p = dep.provider.lowercased()
+        let e = dep.environmentType.lowercased()
+        if p.contains("play store") || e.contains("play store") { return "play.rectangle.fill" }
+        if p.contains("app store") || e.contains("app store") || p.contains("testflight") { return "apple.logo" }
+        if p.contains("github actions") || e.contains("ci/cd") { return "bolt.circle.fill" }
+        if p.contains("github releases") || e.contains("distribution") { return "shippingbox.fill" }
+        return "globe"
+    }
+
+    private func deploymentTint(for dep: DeploymentEnvironment) -> Color {
+        let p = dep.provider.lowercased()
+        let e = dep.environmentType.lowercased()
+        if p.contains("play store") || e.contains("play store") { return .green }
+        if p.contains("app store") || e.contains("app store") || p.contains("testflight") { return .blue }
+        if p.contains("github actions") || e.contains("ci/cd") { return .indigo }
+        if p.contains("github releases") || e.contains("distribution") { return .purple }
+        return .teal
     }
 
     private func checkDeployment(_ dep: DeploymentEnvironment) async {
@@ -1769,6 +1536,18 @@ struct ProjectCommandCenterView: View {
                         SectionHeader(title: "Project Configuration", systemImage: "slider.horizontal.3", color: .accentColor)
                         Spacer()
                         if isEditingProjectSettings {
+                            Button {
+                                Task { await suggestProjectDetails() }
+                            } label: {
+                                if isSuggestingDetails {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Label("Suggest with AI", systemImage: "sparkles")
+                                }
+                            }
+                            .buttonStyle(DevDockSecondaryButtonStyle())
+                            .disabled(isSuggestingDetails)
+
                             Button("Cancel") {
                                 syncDrafts()
                                 isEditingProjectSettings = false
@@ -1929,32 +1708,10 @@ struct ProjectCommandCenterView: View {
                             }
                         }
 
-                        Divider().padding(.top, 4)
-
-                        HStack {
-                            if let suggestionStatusNote {
-                                Label(suggestionStatusNote, systemImage: "sparkles")
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button {
-                                Task { await suggestProjectDetails() }
-                            } label: {
-                                if isSuggestingDetails {
-                                    ProgressView().controlSize(.small)
-                                } else {
-                                    Label("Suggest with AI", systemImage: "sparkles")
-                                }
-                            }
-                            .buttonStyle(DevDockSecondaryButtonStyle())
-                            .disabled(isSuggestingDetails)
-
-                            Button("Save Changes") {
-                                saveDrafts()
-                                isEditingProjectSettings = false
-                            }
-                            .buttonStyle(DevDockPrimaryButtonStyle())
+                        if let suggestionStatusNote {
+                            Label(suggestionStatusNote, systemImage: "sparkles")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
                         }
                     } else {
                         let resolvedStatus = store.resolvedStatus(for: liveProject)
@@ -2106,6 +1863,13 @@ struct ProjectCommandCenterView: View {
                                     }
                                 }
                             }
+                            Divider().opacity(0.45)
+
+                            DevDockFormRow("Activity & Usage") {
+                                Text("Opened \(liveProject.openCount) time\(liveProject.openCount == 1 ? "" : "s") · Last Opened: \(liveProject.lastOpenedAt?.relativeFormatted ?? "Never") · Updated \(liveProject.updatedAt.relativeFormatted)")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -2160,7 +1924,6 @@ struct ProjectCommandCenterView: View {
         draftIdeId = p.ideId
         draftGitHubAccountId = p.gitHubAccountId
         draftTagsText = p.tags.joined(separator: ", ")
-        draftNotes = p.notes
     }
 
     private func saveDrafts() {
@@ -2177,7 +1940,6 @@ struct ProjectCommandCenterView: View {
         updated.ideId = draftIdeId
         updated.gitHubAccountId = draftGitHubAccountId
         updated.tags = draftTagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        updated.notes = draftNotes
         try? store.updateProject(updated, previousStatus: prevStatus)
     }
 
@@ -2194,10 +1956,23 @@ struct ProjectCommandCenterView: View {
 
     private func suggestProjectDetails() async {
         isSuggestingDetails = true
+        let notesText = store.notes(for: liveProject.id)
+            .map(\.content)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+        let existingNotes: String
+        if !notesText.isEmpty {
+            existingNotes = notesText
+        } else if !liveProject.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            existingNotes = liveProject.notes
+        } else {
+            existingNotes = draftDescription
+        }
         let suggestion = await ProjectSuggestionService.suggest(
             directory: draftDirectory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draftDirectory,
             existingTitle: draftName,
-            existingNotes: draftNotes.isEmpty ? draftDescription : draftNotes,
+            existingNotes: existingNotes,
             availableCategories: store.categories.map(\.name)
         )
         if !suggestion.description.isEmpty { draftDescription = suggestion.description }

@@ -34,11 +34,14 @@ struct MainContentView: View {
     @Binding var appearanceMode: AppearanceMode
     @Binding var showCommandPalette: Bool
     @Binding var showNewProjectSheet: Bool
+    @Binding var requestedProjectId: String?
+    @Binding var requestedDestination: SidebarDestination?
 
     @State private var selection: SidebarDestination? = .allProjects
     @State private var selectedProject: Project? = nil
     @State private var workspaceSheetMode: WorkspaceSheetMode? = nil
     @State private var showInstallerSheet = AppInstallerService.isRunningFromDiskImageOrDownloads
+    @State private var isBannerHovered = false
 
     private var activeWorkspaceId: String? {
         if case .workspace(let id) = selection {
@@ -66,41 +69,19 @@ struct MainContentView: View {
                     .help("New Project (⌘N)")
                 }
             }
-            .modifier(HideWindowToolbarBackgroundModifier())
-        .overlay(alignment: .bottom) {
+        .modifier(HideWindowToolbarBackgroundModifier())
+        .background(WindowTitlebarConfigurator().frame(width: 0, height: 0))
+        .overlay(alignment: .topTrailing) {
             // Toast / Banner notification
             if let banner = store.lastBannerMessage {
-                HStack(spacing: 10) {
-                    Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(banner.isError ? .red : .green)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(banner.title)
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(banner.detail)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                    Button {
-                        store.lastBannerMessage = nil
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-                )
-                .shadow(radius: 14)
-                .padding(.bottom, 20)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                toastBannerView(banner)
+                    .frame(maxWidth: 360)
+                    .padding(.top, 14)
+                    .padding(.trailing, 18)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .animation(.spring(response: 0.30, dampingFraction: 0.86), value: store.lastBannerMessage?.id)
         .overlay {
             if showCommandPalette {
                 CommandPaletteView(
@@ -130,9 +111,103 @@ struct MainContentView: View {
         .onChange(of: selection) { _, _ in
             selectedProject = nil
         }
+        .onAppear {
+            consumeRequestedProject()
+            consumeRequestedDestination()
+        }
+        .onChange(of: requestedProjectId) { _, _ in
+            consumeRequestedProject()
+        }
+        .onChange(of: requestedDestination) { _, _ in
+            consumeRequestedDestination()
+        }
         .task {
             if store.connectedAccounts.isEmpty {
                 _ = try? await store.connectAllLocalGitHubAccounts()
+            }
+        }
+    }
+
+    private func consumeRequestedProject() {
+        guard let projectId = requestedProjectId else { return }
+        if let project = store.projects.first(where: { $0.id == projectId }) {
+            selectedProject = project
+        }
+        requestedProjectId = nil
+    }
+
+    private func consumeRequestedDestination() {
+        guard let destination = requestedDestination else { return }
+        selectedProject = nil
+        selection = destination
+        requestedDestination = nil
+    }
+
+    @ViewBuilder
+    private func toastBannerView(_ banner: DevDockStore.BannerMessage) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(banner.isError ? .red : .green)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(banner.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                if !banner.detail.isEmpty {
+                    Text(banner.detail)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                    store.lastBannerMessage = nil
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Dismiss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    banner.isError ? Color.red.opacity(0.28) : Color.primary.opacity(0.12),
+                    lineWidth: 1
+                )
+        )
+        .shadow(color: Color.black.opacity(0.16), radius: 14, x: 0, y: 6)
+        .onHover { hovering in
+            isBannerHovered = hovering
+        }
+        .task(id: banner.id) {
+            isBannerHovered = false
+            let totalDuration: TimeInterval = banner.isError ? 5.0 : 3.5
+            var elapsed: TimeInterval = 0
+            let tick: TimeInterval = 0.1
+            while elapsed < totalDuration {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { return }
+                if !isBannerHovered {
+                    elapsed += tick
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if store.lastBannerMessage?.id == banner.id {
+                withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                    store.lastBannerMessage = nil
+                }
             }
         }
     }
@@ -143,8 +218,8 @@ struct MainContentView: View {
         } detail: {
             detailContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .windowBackgroundColor))
                 .clipped()
+                .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
         }
     }
 

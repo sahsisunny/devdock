@@ -986,6 +986,199 @@ struct AppSettingsView: View {
                     }
                 }
 
+                // Menu Bar Status Widget
+                SurfaceCard(padding: 18, topAccentColor: .blue) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .center, spacing: 12) {
+                            SectionHeader(title: "Menu Bar Status Widget", systemImage: "dock.rectangle", color: .blue)
+                            Spacer()
+                            Toggle("Show in Menu Bar", isOn: Binding(
+                                get: { store.widgetConfig.showStatusBarWidget },
+                                set: { value in updateWidgetConfig { $0.showStatusBarWidget = value } }
+                            ))
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .help("Show or hide the DevDock icon in the macOS menu bar")
+                        }
+
+                        Text("Quick-launch projects and copy pinned notes directly from the top-right macOS menu bar.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+
+                        Divider().opacity(0.5)
+
+                        Group {
+                            HStack(spacing: 16) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Profile Filter")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                    DevDockSelectBox {
+                                        Picker("Menu Bar Profile Filter", selection: Binding(
+                                            get: { store.widgetConfig.statusBarWorkspaceFilterId },
+                                            set: { value in updateWidgetConfig { $0.statusBarWorkspaceFilterId = value } }
+                                        )) {
+                                            Text("All Profiles").tag(String?.none)
+                                            ForEach(store.workspaces.filter { !$0.isArchived }) { ws in
+                                                Text(ws.name).tag(Optional(ws.id))
+                                            }
+                                        }
+                                    }
+                                }
+
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Items per Section")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                    DevDockSelectBox {
+                                        Picker("Menu Bar Item Limit", selection: Binding(
+                                            get: { store.widgetConfig.maxProjectsInStatusBar },
+                                            set: { value in updateWidgetConfig { $0.maxProjectsInStatusBar = value } }
+                                        )) {
+                                            ForEach([3, 5, 8, 10], id: \.self) { count in
+                                                Text("\(count) items").tag(count)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                        Toggle("Show open count badges (e.g. 12×)", isOn: Binding(
+                            get: { store.widgetConfig.statusBarShowOpenCounts },
+                            set: { value in updateWidgetConfig { $0.statusBarShowOpenCounts = value } }
+                        ))
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 12.5))
+
+                        widgetSelectedProjectsControl(isStatusBar: true)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                                Text("Sections to Display")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                LazyVGrid(
+                                    columns: [
+                                        GridItem(.flexible(), alignment: .leading),
+                                        GridItem(.flexible(), alignment: .leading)
+                                    ],
+                                    spacing: 8
+                                ) {
+                                    ForEach(WidgetSectionKind.allCases) { section in
+                                        Toggle(isOn: widgetSectionBinding(section, isStatusBar: true)) {
+                                            Label(section.displayName, systemImage: section.systemImage)
+                                                .font(.system(size: 12.5))
+                                        }
+                                        .toggleStyle(.checkbox)
+                                    }
+                                }
+                            }
+                        }
+                        .disabled(!store.widgetConfig.showStatusBarWidget)
+                        .opacity(store.widgetConfig.showStatusBarWidget ? 1.0 : 0.55)
+                    }
+                }
+
+                // macOS Desktop / Home Screen Widget
+                SurfaceCard(padding: 18, topAccentColor: .purple) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .center, spacing: 8) {
+                            SectionHeader(title: "macOS Desktop Widget", systemImage: "macwindow.on.rectangle", color: .purple)
+                            Spacer()
+                            Button {
+                                store.syncDesktopWidgetSnapshot()
+                                store.lastBannerMessage = DevDockStore.BannerMessage(
+                                    title: "Desktop Widget Refreshed",
+                                    detail: "Updated widget snapshot and reloaded timelines.",
+                                    isError: false
+                                )
+                            } label: {
+                                Label("Refresh Widget", systemImage: "arrow.clockwise")
+                            }
+                            .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+                        }
+
+                        HStack(spacing: 8) {
+                            Image(systemName: "info.circle.fill")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.purple)
+                            Text("To place on your Mac Home Screen: right-click the Desktop → Edit Widgets… and search for DevDock.")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                        Divider().opacity(0.5)
+
+                        HStack(spacing: 16) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Profile Filter")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                DevDockSelectBox {
+                                    Picker("Desktop Widget Profile Filter", selection: Binding(
+                                        get: { store.widgetConfig.desktopWorkspaceFilterId },
+                                        set: { value in updateWidgetConfig { $0.desktopWorkspaceFilterId = value } }
+                                    )) {
+                                        Text("All Profiles").tag(String?.none)
+                                        ForEach(store.workspaces.filter { !$0.isArchived }) { ws in
+                                            Text(ws.name).tag(Optional(ws.id))
+                                        }
+                                    }
+                                }
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Items per Section")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                DevDockSelectBox {
+                                    Picker("Desktop Widget Limit", selection: Binding(
+                                        get: { store.widgetConfig.maxProjectsInDashboard },
+                                        set: { value in updateWidgetConfig { $0.maxProjectsInDashboard = value } }
+                                    )) {
+                                        ForEach([3, 4, 6, 8], id: \.self) { count in
+                                            Text("\(count) items").tag(count)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Toggle("Show open count badges (e.g. 12×)", isOn: Binding(
+                            get: { store.widgetConfig.desktopShowOpenCounts },
+                            set: { value in updateWidgetConfig { $0.desktopShowOpenCounts = value } }
+                        ))
+                        .toggleStyle(.checkbox)
+                        .font(.system(size: 12.5))
+
+                        widgetSelectedProjectsControl(isStatusBar: false)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Sections to Display")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                            LazyVGrid(
+                                columns: [
+                                    GridItem(.flexible(), alignment: .leading),
+                                    GridItem(.flexible(), alignment: .leading)
+                                ],
+                                spacing: 8
+                            ) {
+                                ForEach(WidgetSectionKind.allCases) { section in
+                                    Toggle(isOn: widgetSectionBinding(section, isStatusBar: false)) {
+                                        Label(section.displayName, systemImage: section.systemImage)
+                                            .font(.system(size: 12.5))
+                                    }
+                                    .toggleStyle(.checkbox)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Configured IDEs
                 SurfaceCard(padding: 16) {
                     VStack(alignment: .leading, spacing: 14) {
@@ -1349,6 +1542,145 @@ struct AppSettingsView: View {
         if panel.runModal() == .OK, let url = panel.url {
             pendingRestoreURL = url
             showRestoreConfirm = true
+        }
+    }
+
+    private func updateWidgetConfig(_ mutate: (inout DevDockCore.WidgetConfiguration) -> Void) {
+        var config = store.widgetConfig
+        mutate(&config)
+        try? store.saveWidgetConfig(config)
+    }
+
+    private func widgetSectionBinding(_ section: WidgetSectionKind, isStatusBar: Bool) -> Binding<Bool> {
+        Binding(
+            get: {
+                let sections = isStatusBar
+                    ? store.widgetConfig.statusBarSections
+                    : store.widgetConfig.dashboardSections
+                return sections.contains(section)
+            },
+            set: { isOn in
+                updateWidgetConfig { config in
+                    var current = isStatusBar ? config.statusBarSections : config.dashboardSections
+                    if isOn {
+                        if !current.contains(section) {
+                            current.append(section)
+                        }
+                    } else {
+                        current.removeAll { $0 == section }
+                    }
+                    let ordered = WidgetSectionKind.allCases.filter { current.contains($0) }
+                    if isStatusBar {
+                        config.statusBarSections = ordered
+                    } else {
+                        config.dashboardSections = ordered
+                    }
+                }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func widgetSelectedProjectsControl(isStatusBar: Bool) -> some View {
+        let selectedIds = isStatusBar
+            ? store.widgetConfig.statusBarSelectedProjectIds
+            : store.widgetConfig.desktopSelectedProjectIds
+        let chosen = store.selectedProjects(ids: selectedIds)
+        let allProjects = store.projects
+            .filter { !store.resolvedStatus(for: $0).isArchived }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Selected Projects")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text("Pin specific projects to always show in this widget (optional).")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Menu {
+                    if allProjects.isEmpty {
+                        Text("No active projects")
+                    } else {
+                        ForEach(allProjects) { project in
+                            let isChosen = selectedIds.contains(project.id)
+                            Button {
+                                updateWidgetConfig { config in
+                                    var ids = isStatusBar ? config.statusBarSelectedProjectIds : config.desktopSelectedProjectIds
+                                    if let idx = ids.firstIndex(of: project.id) {
+                                        ids.remove(at: idx)
+                                    } else {
+                                        ids.append(project.id)
+                                    }
+                                    if isStatusBar {
+                                        config.statusBarSelectedProjectIds = ids
+                                    } else {
+                                        config.desktopSelectedProjectIds = ids
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(project.name)
+                                    if isChosen {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                        if !selectedIds.isEmpty {
+                            Divider()
+                            Button("Clear Selected", role: .destructive) {
+                                updateWidgetConfig { config in
+                                    if isStatusBar {
+                                        config.statusBarSelectedProjectIds = []
+                                    } else {
+                                        config.desktopSelectedProjectIds = []
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Select Projects", systemImage: "plus.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+
+            if !chosen.isEmpty {
+                DevDockFlowLayout(spacing: 6) {
+                    ForEach(chosen) { project in
+                        HStack(spacing: 5) {
+                            Text(project.name)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .lineLimit(1)
+                            Button {
+                                updateWidgetConfig { config in
+                                    if isStatusBar {
+                                        config.statusBarSelectedProjectIds.removeAll { $0 == project.id }
+                                    } else {
+                                        config.desktopSelectedProjectIds.removeAll { $0 == project.id }
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        .overlay(
+                            Capsule().strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 0.75)
+                        )
+                    }
+                }
+            }
         }
     }
 

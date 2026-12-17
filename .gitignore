@@ -45,3 +45,6 @@ electron/node_modules/
 electron/dist/
 electron/dist-electron/
 electron/release/
+
+# Graphify knowledge graph output
+graphify-out/

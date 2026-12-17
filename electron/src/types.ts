@@ -1,5 +1,28 @@
 export type AppearanceMode = "system" | "light" | "dark";
 
+export type WidgetSectionKind = "most_opened" | "favorites" | "recent" | "pinned_notes";
+
+export interface WidgetConfiguration {
+  showStatusBarWidget: boolean;
+  maxProjectsInStatusBar: number;
+  statusBarSections: WidgetSectionKind[];
+  statusBarWorkspaceFilterId?: string | null;
+  statusBarShowOpenCounts: boolean;
+  statusBarSelectedProjectIds: string[];
+}
+
+export interface ProjectNote {
+  id: string;
+  projectId: string;
+  title: string;
+  content: string;
+  colorHex: string;
+  isPinned: boolean;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Workspace {
   id: string;
   name: string;
@@ -84,6 +107,8 @@ export interface Project {
   ideId?: string;
   gitHubAccountId?: string;
   visibleTabs?: string[];
+  openCount?: number;
+  projectNotes?: ProjectNote[];
   repositories: ProjectRepository[];
   deployments: DeploymentEnvironment[];
   links: ProjectLink[];
@@ -120,10 +145,33 @@ export interface GitHubCommitItem {
   };
 }
 
+export interface GitHubWorkflowRunItem {
+  id: number;
+  name: string;
+  display_title?: string;
+  status: string;
+  conclusion?: string | null;
+  head_branch?: string | null;
+  event?: string;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SuggestedDeploymentItem {
+  name: string;
+  environmentType: string;
+  provider: string;
+  url: string;
+  reason: string;
+  needsUserURL: boolean;
+}
+
 export interface DevDockData {
   appearanceMode: AppearanceMode;
   projectsRootDirectory: string;
   organizeByWorkspace: boolean;
+  widgetConfig?: WidgetConfiguration;
   workspaces: Workspace[];
   categories: ProjectCategory[];
   statuses: ProjectStatusItem[];
@@ -177,6 +225,22 @@ export interface DevDockBridge {
     commits: GitHubCommitItem[];
     error?: string;
   }>;
+  fetchGitHubWorkflowRuns: (
+    fullName: string
+  ) => Promise<{
+    runs: GitHubWorkflowRunItem[];
+    error?: string;
+  }>;
+  suggestDeployments: (
+    directory: string,
+    projectName: string,
+    categoryName: string,
+    repoUrls: string[],
+    existingUrls: string[]
+  ) => Promise<SuggestedDeploymentItem[]>;
+  onTrayOpenProject: (callback: (projectId: string) => void) => () => void;
+  onTrayOpenSettings: (callback: () => void) => () => void;
+  onDataUpdatedFromTray: (callback: (data: DevDockData) => void) => () => void;
   openExternal: (url: string) => Promise<void>;
   exportBackup: (data: DevDockData) => Promise<{ ok: boolean; path?: string }>;
   importBackup: () => Promise<{ ok: boolean; data?: DevDockData; fileName?: string; error?: string }>;

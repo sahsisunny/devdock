@@ -535,4 +535,152 @@ struct DevDockCoreTests {
         try store.deleteIDEWorkspaceRecord(updatedRecord)
         #expect(!store.ideWorkspaces(in: personalId).contains(where: { $0.id == result.record.id }))
     }
+
+    @Test("Multiple project notes CRUD, pinning, and cascade delete")
+    @MainActor
+    func testMultipleProjectNotes() throws {
+        let db = try makeTempDB()
+        let store = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
+        let ws = try #require(store.workspaces.first)
+
+        let project = try store.createProject(
+            workspaceId: ws.id,
+            name: "Notes App",
+            notes: "Initial legacy note"
+        )
+        #expect(store.notes(for: project.id).count == 1)
+        #expect(store.notes(for: project.id).first?.content == "Initial legacy note")
+
+        let second = try store.createNote(
+            projectId: project.id,
+            title: "Architecture",
+            content: "- [ ] Add widgets\n- [x] Setup SQLite",
+            colorHex: "#3B82F6",
+            isPinned: false,
+            tags: ["todo", "swift"]
+        )
+        #expect(store.notes(for: project.id).count == 2)
+
+        try store.toggleNotePin(second)
+        #expect(store.notes(for: project.id).first(where: { $0.id == second.id })?.isPinned == true)
+
+        var edited = second
+        edited.title = "Updated Architecture"
+        try store.updateNote(edited)
+        #expect(store.notes(for: project.id).first(where: { $0.id == second.id })?.title == "Updated Architecture")
+
+        try store.deleteNote(second)
+        #expect(store.notes(for: project.id).count == 1)
+
+        try store.deleteProject(project)
+        #expect(store.notes(for: project.id).isEmpty)
+    }
+
+    @Test("Most opened projects ranking and widget configuration persistence")
+    @MainActor
+    func testMostOpenedAndWidgetConfig() throws {
+        let db = try makeTempDB()
+        let store = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
+        let ws = try #require(store.workspaces.first)
+
+        var p1 = try store.createProject(workspaceId: ws.id, name: "Low Opens")
+        p1.openCount = 2
+        try store.updateProject(p1)
+
+        var p2 = try store.createProject(workspaceId: ws.id, name: "High Opens")
+        p2.openCount = 15
+        try store.updateProject(p2)
+
+        let top = store.mostOpenedProjects(limit: 2)
+        #expect(top.first?.id == p2.id)
+        #expect(top.first?.openCount == 15)
+
+        var cfg = store.widgetConfig
+        cfg.maxProjectsInStatusBar = 8
+        cfg.showDashboardWidgets = false
+        cfg.statusBarSections = [.mostOpened, .recent]
+        cfg.statusBarWorkspaceFilterId = ws.id
+        cfg.desktopWorkspaceFilterId = nil
+        cfg.statusBarShowOpenCounts = false
+        cfg.desktopShowOpenCounts = true
+        cfg.statusBarSelectedProjectIds = [p1.id]
+        cfg.desktopSelectedProjectIds = [p2.id, p1.id]
+        try store.saveWidgetConfig(cfg)
+
+        let reloaded = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
+        #expect(reloaded.widgetConfig.maxProjectsInStatusBar == 8)
+        #expect(reloaded.widgetConfig.showDashboardWidgets == false)
+        #expect(reloaded.widgetConfig.statusBarSections == [.mostOpened, .recent])
+        #expect(reloaded.widgetConfig.statusBarWorkspaceFilterId == ws.id)
+        #expect(reloaded.widgetConfig.desktopWorkspaceFilterId == nil)
+        #expect(reloaded.widgetConfig.statusBarShowOpenCounts == false)
+        #expect(reloaded.widgetConfig.desktopShowOpenCounts == true)
+        #expect(reloaded.widgetConfig.statusBarSelectedProjectIds == [p1.id])
+        #expect(reloaded.widgetConfig.desktopSelectedProjectIds == [p2.id, p1.id])
+        #expect(reloaded.buildWidgetSnapshot().selectedProjects.map(\.id) == [p2.id, p1.id])
+
+        // Legacy JSON migration compatibility
+        let legacyJSON = """
+        {
+          "showStatusBarWidget": true,
+          "maxProjectsInStatusBar": 3,
+          "maxProjectsInDashboard": 6,
+          "workspaceFilterId": "\(ws.id)",
+          "showOpenCounts": false
+        }
+        """
+        let decodedLegacy = try JSONDecoder().decode(WidgetConfiguration.self, from: Data(legacyJSON.utf8))
+        #expect(decodedLegacy.statusBarWorkspaceFilterId == ws.id)
+        #expect(decodedLegacy.desktopWorkspaceFilterId == ws.id)
+        #expect(decodedLegacy.statusBarShowOpenCounts == false)
+        #expect(decodedLegacy.desktopShowOpenCounts == false)
+    }
+
+    @Test("Deployment suggestions extract real project URLs, Play/App Store IDs, and platform signals")
+    func testDeploymentSuggestionsAndWorkflowDetection() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("deploy-suggest-\(UUID().uuidString)", isDirectory: true)
+        let androidAppDir = tempDir.appendingPathComponent("android/app", isDirectory: true)
+        let iosDir = tempDir.appendingPathComponent("ios", isDirectory: true)
+        let workflowsDir = tempDir.appendingPathComponent(".github/workflows", isDirectory: true)
+        try FileManager.default.createDirectory(at: androidAppDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: iosDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: workflowsDir, withIntermediateDirectories: true)
+        try "name: CI".write(to: workflowsDir.appendingPathComponent("ci.yml"), atomically: true, encoding: .utf8)
+        try "defaultConfig {\n  applicationId = \"com.acme.mobile\"\n}".write(
+            to: androidAppDir.appendingPathComponent("build.gradle.kts"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "{\"homepage\": \"https://mobile.acme.dev\"}".write(
+            to: tempDir.appendingPathComponent("package.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let workflows = ProjectResourceService.detectLocalWorkflowFiles(in: tempDir.path)
+        #expect(workflows == ["ci.yml"])
+
+        let project = Project(workspaceId: "ws-1", name: "Mobile App", directory: tempDir.path)
+        let repo = ProjectRepository(
+            projectId: project.id,
+            owner: "acme",
+            repositoryName: "mobile-app",
+            repositoryUrl: "https://github.com/acme/mobile-app",
+            isPrimary: true
+        )
+        let suggestions = ProjectResourceService.suggestDeployments(
+            for: project,
+            category: nil,
+            repos: [repo],
+            existingDeployments: []
+        )
+
+        #expect(suggestions.contains(where: { $0.provider == "GitHub Actions" }))
+        #expect(suggestions.contains(where: {
+            $0.provider == "Google Play Store" && $0.url == "https://play.google.com/store/apps/details?id=com.acme.mobile"
+        }))
+        #expect(suggestions.contains(where: { $0.provider == "App Store" }))
+        #expect(suggestions.contains(where: { $0.url == "https://mobile.acme.dev" && !$0.needsUserURL }))
+    }
 }

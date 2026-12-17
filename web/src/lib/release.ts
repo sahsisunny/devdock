@@ -38,7 +38,7 @@ export interface ReleaseInfo {
   allAssets: ReleaseAssetItem[];
 }
 
-const FALLBACK_VERSION = "1.0.0";
+const FALLBACK_VERSION = "1.1.0";
 const FALLBACK_TAG = `v${FALLBACK_VERSION}`;
 
 const FALLBACK_ASSET_NAMES = [
@@ -70,7 +70,7 @@ function fallbackAssetUrl(name: string): string {
 const FALLBACK_RELEASE: ReleaseInfo = {
   version: FALLBACK_VERSION,
   tag: FALLBACK_TAG,
-  publishedAt: "2026-12-16",
+  publishedAt: "2026-12-17",
   releaseUrl: `https://github.com/sahsisunny/devdock/releases/tag/${FALLBACK_TAG}`,
   dmgUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}.dmg`),
   dmgSizeLabel: "DMG Installer",

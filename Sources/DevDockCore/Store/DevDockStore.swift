@@ -1,6 +1,9 @@
 import AppKit
 import Foundation
 import Observation
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 @MainActor
 @Observable
@@ -23,15 +26,20 @@ public final class DevDockStore {
     public var commits: [CachedCommit] = []
     public var deployments: [DeploymentEnvironment] = []
     public var projectLinks: [ProjectLink] = []
+    public var projectNotes: [ProjectNote] = []
     public var activityLogs: [ActivityLog] = []
 
     public var localGitStatuses: [String: LocalGitStatus] = [:] // keyed by projectId
     public var syncingRepositoryIds: Set<String> = []
     public var syncErrors: [String: String] = [:] // keyed by repositoryId
+    public var workflowRunsByProjectId: [String: [GitHubWorkflowRun]] = [:]
+    public var loadingWorkflowProjectIds: Set<String> = []
+    public var workflowErrorsByProjectId: [String: String] = [:]
     public var lastBannerMessage: BannerMessage?
 
     public var projectsRootDirectory: String = ""
     public var organizeByWorkspace: Bool = true
+    public var widgetConfig: WidgetConfiguration = WidgetConfiguration()
 
     public struct BannerMessage: Identifiable, Equatable, Sendable {
         public let id = UUID()
@@ -88,9 +96,18 @@ public final class DevDockStore {
         commits = try database.fetchCommits()
         deployments = try database.fetchDeployments()
         projectLinks = try database.fetchProjectLinks()
+        projectNotes = try database.fetchProjectNotes()
         activityLogs = try database.fetchActivityLogs()
         projectsRootDirectory = (try? database.getSetting(forKey: "projects_root_directory")) ?? ""
         organizeByWorkspace = ((try? database.getSetting(forKey: "organize_by_workspace")) ?? "true") != "false"
+        if let rawWidget = try? database.getSetting(forKey: "widget_configuration"),
+           let data = rawWidget.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(WidgetConfiguration.self, from: data) {
+            widgetConfig = decoded
+        } else {
+            widgetConfig = WidgetConfiguration()
+        }
+        syncDesktopWidgetSnapshot()
     }
 
     private func seedDefaultsIfNeeded() throws {
@@ -460,6 +477,16 @@ public final class DevDockStore {
             notes: notes
         )
         try database.saveProject(project)
+        if !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let initialNote = ProjectNote(
+                projectId: project.id,
+                title: "Project Notes",
+                content: notes,
+                isPinned: true
+            )
+            try database.saveProjectNote(initialNote)
+            projectNotes = try database.fetchProjectNotes()
+        }
         try logActivity(
             workspaceId: workspaceId,
             projectId: project.id,
@@ -468,6 +495,7 @@ public final class DevDockStore {
             detail: "Status: \(project.status.displayName)"
         )
         projects = try database.fetchProjects()
+        syncDesktopWidgetSnapshot()
         return project
     }
 
@@ -485,6 +513,7 @@ public final class DevDockStore {
             )
         }
         projects = try database.fetchProjects()
+        syncDesktopWidgetSnapshot()
     }
 
     public func toggleFavorite(_ project: Project) throws {
@@ -493,6 +522,7 @@ public final class DevDockStore {
         updated.updatedAt = Date()
         try database.saveProject(updated)
         projects = try database.fetchProjects()
+        syncDesktopWidgetSnapshot()
     }
 
     public func moveProject(_ project: Project, toWorkspaceId targetWorkspaceId: String) throws {
@@ -511,6 +541,7 @@ public final class DevDockStore {
             detail: "Workspace updated"
         )
         projects = try database.fetchProjects()
+        syncDesktopWidgetSnapshot()
         lastBannerMessage = BannerMessage(
             title: "Moved \(updated.name)",
             detail: "Now in \(targetWorkspace.name)",
@@ -708,6 +739,7 @@ public final class DevDockStore {
             var updated = project
             updated.lastOpenedAt = Date()
             updated.updatedAt = Date()
+            updated.openCount += 1
             try database.saveProject(updated)
             let accountDetail = assignedAccount.map { " • GitHub: @\($0.accountName)" } ?? ""
             try logActivity(
@@ -718,6 +750,7 @@ public final class DevDockStore {
                 detail: (ide.map { "in \($0.name)" } ?? "") + accountDetail
             )
             projects = try database.fetchProjects()
+            syncDesktopWidgetSnapshot()
             lastBannerMessage = BannerMessage(
                 title: "Launched \(project.name)",
                 detail: (ide.map { "Opened in \($0.name)" } ?? "Opened") + accountDetail,
@@ -959,21 +992,7 @@ public final class DevDockStore {
         syncErrors[repo.id] = nil
         defer { syncingRepositoryIds.remove(repo.id) }
 
-        let effectiveAccountId = repo.connectedAccountId
-            ?? projects.first(where: { $0.id == repo.projectId }).flatMap { effectiveGitHubAccount(for: $0)?.id }
-
-        var token: String?
-        if let accountId = effectiveAccountId,
-           let account = connectedAccounts.first(where: { $0.id == accountId }) {
-            token = try? keychain.loadToken(reference: account.credentialReference)
-        } else if let firstAccount = connectedAccounts.first(where: { $0.provider == "github" }) {
-            token = try? keychain.loadToken(reference: firstAccount.credentialReference)
-        }
-        if token == nil {
-            token = await Task.detached(priority: .utility) {
-                LocalGitService.detectLocalGitHubToken()?.token
-            }.value
-        }
+        let token = await resolveGitHubToken(for: repo)
 
         do {
             let result = try await github.syncRepository(repository: repo, token: token)
@@ -1012,6 +1031,62 @@ public final class DevDockStore {
         let projectRepos = repositories.filter { $0.projectId == projectId }
         for repo in projectRepos {
             await syncRepository(repo)
+        }
+    }
+
+    private func resolveGitHubToken(for repo: ProjectRepository) async -> String? {
+        let effectiveAccountId = repo.connectedAccountId
+            ?? projects.first(where: { $0.id == repo.projectId }).flatMap { effectiveGitHubAccount(for: $0)?.id }
+
+        var token: String?
+        if let accountId = effectiveAccountId,
+           let account = connectedAccounts.first(where: { $0.id == accountId }) {
+            token = try? keychain.loadToken(reference: account.credentialReference)
+        } else if let firstAccount = connectedAccounts.first(where: { $0.provider == "github" }) {
+            token = try? keychain.loadToken(reference: firstAccount.credentialReference)
+        }
+        if token == nil {
+            token = await Task.detached(priority: .utility) {
+                LocalGitService.detectLocalGitHubToken()?.token
+            }.value
+        }
+        return token
+    }
+
+    public func fetchWorkflowRuns(for project: Project) async {
+        let projectRepos = repositories.filter { $0.projectId == project.id }
+        guard !projectRepos.isEmpty else {
+            workflowRunsByProjectId[project.id] = []
+            workflowErrorsByProjectId[project.id] = nil
+            return
+        }
+
+        loadingWorkflowProjectIds.insert(project.id)
+        workflowErrorsByProjectId[project.id] = nil
+        defer { loadingWorkflowProjectIds.remove(project.id) }
+
+        var allRuns: [GitHubWorkflowRun] = []
+        var firstError: String?
+
+        for repo in projectRepos {
+            let token = await resolveGitHubToken(for: repo)
+            do {
+                let runs = try await github.fetchWorkflowRuns(repository: repo, token: token, perPage: 8)
+                allRuns.append(contentsOf: runs)
+            } catch {
+                if firstError == nil {
+                    firstError = error.localizedDescription
+                }
+            }
+        }
+
+        allRuns.sort { $0.updatedAt > $1.updatedAt }
+        if !allRuns.isEmpty {
+            workflowRunsByProjectId[project.id] = allRuns
+            workflowErrorsByProjectId[project.id] = firstError
+        } else {
+            workflowRunsByProjectId[project.id] = workflowRunsByProjectId[project.id] ?? []
+            workflowErrorsByProjectId[project.id] = firstError
         }
     }
 
@@ -1137,6 +1212,220 @@ public final class DevDockStore {
 
     public func links(for projectId: String) -> [ProjectLink] {
         projectLinks.filter { $0.projectId == projectId }
+    }
+
+    // MARK: - Project Notes
+
+    public func notes(for projectId: String) -> [ProjectNote] {
+        projectNotes.filter { $0.projectId == projectId }
+    }
+
+    @discardableResult
+    public func createNote(
+        projectId: String,
+        title: String,
+        content: String,
+        colorHex: String = "#8B5CF6",
+        isPinned: Bool = false,
+        tags: [String] = []
+    ) throws -> ProjectNote {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = ProjectNote(
+            projectId: projectId,
+            title: trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle,
+            content: content,
+            colorHex: colorHex,
+            isPinned: isPinned,
+            tags: tags
+        )
+        try database.saveProjectNote(note)
+        projectNotes = try database.fetchProjectNotes()
+        syncDesktopWidgetSnapshot()
+        return note
+    }
+
+    public func updateNote(_ note: ProjectNote) throws {
+        var updated = note
+        updated.updatedAt = Date()
+        try database.saveProjectNote(updated)
+        projectNotes = try database.fetchProjectNotes()
+        syncDesktopWidgetSnapshot()
+    }
+
+    public func toggleNotePin(_ note: ProjectNote) throws {
+        var updated = note
+        updated.isPinned.toggle()
+        updated.updatedAt = Date()
+        try database.saveProjectNote(updated)
+        projectNotes = try database.fetchProjectNotes()
+        syncDesktopWidgetSnapshot()
+    }
+
+    public func deleteNote(_ note: ProjectNote) throws {
+        try database.deleteProjectNote(id: note.id)
+        projectNotes = try database.fetchProjectNotes()
+        syncDesktopWidgetSnapshot()
+    }
+
+    // MARK: - Widgets & Status Bar Configuration
+
+    public func saveWidgetConfig(_ config: WidgetConfiguration) throws {
+        let data = try JSONEncoder().encode(config)
+        if let json = String(data: data, encoding: .utf8) {
+            try database.setSetting(json, forKey: "widget_configuration")
+        }
+        widgetConfig = config
+        syncDesktopWidgetSnapshot()
+    }
+
+    public func buildWidgetSnapshot() -> WidgetSnapshot {
+        let wsId = widgetConfig.desktopWorkspaceFilterId
+        let wsName = wsId.flatMap { id in workspaces.first(where: { $0.id == id })?.name }
+        let limit = max(1, widgetConfig.maxProjectsInDashboard)
+        let wsById = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
+        let ideById = Dictionary(uniqueKeysWithValues: ideConfigurations.map { ($0.id, $0) })
+
+        func mapProject(_ project: Project) -> WidgetProjectItem {
+            let ws = wsById[project.workspaceId]
+            let ide = project.ideId.flatMap { ideById[$0] }
+            return WidgetProjectItem(
+                id: project.id,
+                name: project.name,
+                workspaceId: project.workspaceId,
+                workspaceName: ws?.name ?? "Workspace",
+                workspaceColorHex: ws?.colorHex ?? "#3B82F6",
+                icon: project.icon,
+                openCount: project.openCount,
+                ideName: ide?.name,
+                hasDirectory: project.hasConfiguredDirectory
+            )
+        }
+
+        let selected = selectedProjects(ids: widgetConfig.desktopSelectedProjectIds).map(mapProject)
+        let mostOpened = mostOpenedProjects(limit: limit, workspaceId: wsId).map(mapProject)
+        let favorites = favoriteProjects(limit: limit, workspaceId: wsId).map(mapProject)
+        let recent = recentProjects(limit: limit, workspaceId: wsId).map(mapProject)
+        let notes = pinnedNotes(limit: 4, workspaceId: wsId).map { pair in
+            WidgetNoteItem(
+                id: pair.note.id,
+                projectId: pair.project.id,
+                projectName: pair.project.name,
+                title: pair.note.title,
+                content: pair.note.content,
+                colorHex: pair.note.colorHex,
+                isPinned: pair.note.isPinned,
+                updatedAt: pair.note.updatedAt
+            )
+        }
+
+        return WidgetSnapshot(
+            generatedAt: Date(),
+            workspaceFilterName: wsName,
+            showOpenCounts: widgetConfig.desktopShowOpenCounts,
+            sections: widgetConfig.dashboardSections,
+            mostOpened: mostOpened,
+            favorites: favorites,
+            recent: recent,
+            pinnedNotes: notes,
+            selectedProjects: selected
+        )
+    }
+
+    public func selectedProjects(ids: [String]) -> [Project] {
+        guard !ids.isEmpty else { return [] }
+        let byId = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0) })
+        return ids.compactMap { byId[$0] }
+    }
+
+    public func syncDesktopWidgetSnapshot() {
+        let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.path
+        let dbStd = URL(fileURLWithPath: database.databasePath).standardizedFileURL.path
+        guard !dbStd.hasPrefix(tempRoot), !dbStd.hasPrefix("/private/tmp/"), !dbStd.hasPrefix("/tmp/") else {
+            return
+        }
+
+        let snapshot = buildWidgetSnapshot()
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(snapshot) else { return }
+
+        for url in WidgetSnapshot.snapshotURLs() {
+            let dir = url.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        }
+
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
+    }
+
+    public func mostOpenedProjects(limit: Int = 5, workspaceId: String? = nil) -> [Project] {
+        let filtered = filteredActiveProjects(workspaceId: workspaceId)
+        return Array(
+            filtered
+                .sorted { lhs, rhs in
+                    if lhs.openCount != rhs.openCount {
+                        return lhs.openCount > rhs.openCount
+                    }
+                    let lhsDate = lhs.lastOpenedAt ?? .distantPast
+                    let rhsDate = rhs.lastOpenedAt ?? .distantPast
+                    if lhsDate != rhsDate {
+                        return lhsDate > rhsDate
+                    }
+                    return lhs.updatedAt > rhs.updatedAt
+                }
+                .prefix(max(1, limit))
+        )
+    }
+
+    public func recentProjects(limit: Int = 5, workspaceId: String? = nil) -> [Project] {
+        let filtered = filteredActiveProjects(workspaceId: workspaceId)
+        return Array(
+            filtered
+                .sorted { ($0.lastOpenedAt ?? $0.updatedAt) > ($1.lastOpenedAt ?? $1.updatedAt) }
+                .prefix(max(1, limit))
+        )
+    }
+
+    public func favoriteProjects(limit: Int = 5, workspaceId: String? = nil) -> [Project] {
+        let filtered = filteredActiveProjects(workspaceId: workspaceId).filter(\.isFavorite)
+        return Array(
+            filtered
+                .sorted { ($0.lastOpenedAt ?? $0.updatedAt) > ($1.lastOpenedAt ?? $1.updatedAt) }
+                .prefix(max(1, limit))
+        )
+    }
+
+    public func pinnedNotes(limit: Int = 6, workspaceId: String? = nil) -> [(note: ProjectNote, project: Project)] {
+        let projectMap = Dictionary(uniqueKeysWithValues: filteredActiveProjects(workspaceId: workspaceId).map { ($0.id, $0) })
+        let pinned = projectNotes.filter { $0.isPinned && projectMap[$0.projectId] != nil }
+        let source = pinned.isEmpty
+            ? projectNotes.filter { projectMap[$0.projectId] != nil }
+            : pinned
+        return Array(
+            source.compactMap { note in
+                projectMap[note.projectId].map { (note, $0) }
+            }
+            .prefix(max(1, limit))
+        )
+    }
+
+    private func filteredActiveProjects(workspaceId: String?) -> [Project] {
+        let archivedStatusIds = Set(statuses.filter(\.isArchived).map(\.id))
+        let archivedWorkspaceIds = Set(workspaces.filter(\.isArchived).map(\.id))
+        return projects.filter { project in
+            if let workspaceId, project.workspaceId != workspaceId {
+                return false
+            }
+            if archivedWorkspaceIds.contains(project.workspaceId) {
+                return false
+            }
+            if project.status.isArchived || archivedStatusIds.contains(project.status.id) {
+                return false
+            }
+            return true
+        }
     }
 
     public func deduplicatedRepoStats(for workspaceId: String?) -> (repoCount: Int, openPRs: Int, openIssues: Int) {

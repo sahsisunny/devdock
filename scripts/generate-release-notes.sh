@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-VER="${1:-1.0.0}"
+VER="${1:-1.1.0}"
 TAG="v${VER}"
 OUT_FILE="${ROOT_DIR}/dist/RELEASE_NOTES.md"
 SUMS_FILE="${ROOT_DIR}/dist/SHA256SUMS.txt"
@@ -26,16 +26,18 @@ REPO="${GITHUB_REPOSITORY:-sahsisunny/devdock}"
 cat > "${OUT_FILE}" <<EOF
 ## DevDock ${TAG}
 
-Developer Workspace & Project Command Center for macOS.
+Developer Workspace & Project Command Center for macOS, Windows, and Linux.
 
 ### What's Changed
 ${CHANGES}
 
 ### Downloads
-- **\`DevDock-${VER}.dmg\`** — macOS Drag-and-Drop Installer
-- **\`DevDock-${VER}-macOS.zip\`** — Portable App Archive
+- **macOS (Swift 6 + WidgetKit Desktop Widget)**: \`DevDock-${VER}.dmg\` · \`DevDock-${VER}-macOS.zip\`
+- **Windows (x64 & ARM64)**: \`DevDock-${VER}-win-x64-setup.exe\` · \`DevDock-${VER}-win-arm64-setup.exe\` · \`DevDock-${VER}-win-x64-portable.exe\` · \`DevDock-${VER}-win-arm64-portable.exe\` · \`DevDock-${VER}-win-x64.msi\` · \`DevDock-${VER}-win-x64.zip\` · \`DevDock-${VER}-win-arm64.zip\`
+- **Linux (x64 & ARM64)**: \`DevDock-${VER}-linux-x86_64.AppImage\` · \`DevDock-${VER}-linux-arm64.AppImage\` · \`DevDock-${VER}-linux-amd64.deb\` · \`DevDock-${VER}-linux-arm64.deb\` · \`DevDock-${VER}-linux-x86_64.rpm\` · \`DevDock-${VER}-linux-aarch64.rpm\` · \`DevDock-${VER}-linux-x64.pacman\` · \`DevDock-${VER}-linux-x64.tar.gz\` · \`DevDock-${VER}-linux-arm64.tar.gz\`
+- **Checksums**: \`SHA256SUMS.txt\`
 
-### Installing DevDock
+### Installing DevDock on macOS
 1. Open **\`DevDock-${VER}.dmg\`** and drag **DevDock.app** into **Applications** (open it from **Applications**, not from inside the DMG).
 2. Open **DevDock**. macOS says it can't verify the app — click **Done** (not **Move to Bin**).
 3. Go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**.

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, Tray } from "electron";
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,8 +10,12 @@ import type {
   DevDockData,
   GitStatusSummary,
   IDEConfiguration,
+  Project,
   ProjectCategory,
-  ProjectStatusItem
+  ProjectNote,
+  ProjectStatusItem,
+  SuggestedDeploymentItem,
+  WidgetConfiguration
 } from "../src/types";
 
 const execFileAsync = promisify(execFile);
@@ -236,6 +240,28 @@ const DEFAULT_STATUSES: ProjectStatusItem[] = (
   sortOrder: s.sortOrder
 }));
 
+const DEFAULT_WIDGET_CONFIG: WidgetConfiguration = {
+  showStatusBarWidget: true,
+  maxProjectsInStatusBar: 5,
+  statusBarSections: ["most_opened", "favorites", "pinned_notes"],
+  statusBarWorkspaceFilterId: null,
+  statusBarShowOpenCounts: true,
+  statusBarSelectedProjectIds: []
+};
+
+function normalizeWidgetConfig(cfg?: Partial<WidgetConfiguration>): WidgetConfiguration {
+  return {
+    showStatusBarWidget: cfg?.showStatusBarWidget ?? DEFAULT_WIDGET_CONFIG.showStatusBarWidget,
+    maxProjectsInStatusBar: cfg?.maxProjectsInStatusBar ?? DEFAULT_WIDGET_CONFIG.maxProjectsInStatusBar,
+    statusBarSections: cfg?.statusBarSections?.length
+      ? cfg.statusBarSections
+      : DEFAULT_WIDGET_CONFIG.statusBarSections,
+    statusBarWorkspaceFilterId: cfg?.statusBarWorkspaceFilterId ?? null,
+    statusBarShowOpenCounts: cfg?.statusBarShowOpenCounts ?? DEFAULT_WIDGET_CONFIG.statusBarShowOpenCounts,
+    statusBarSelectedProjectIds: cfg?.statusBarSelectedProjectIds ?? []
+  };
+}
+
 function defaultData(): DevDockData {
   const now = new Date().toISOString();
   const profiles = loadSharedAppCopy()?.defaults?.profiles ?? [
@@ -248,6 +274,7 @@ function defaultData(): DevDockData {
     appearanceMode: "system",
     projectsRootDirectory: "",
     organizeByWorkspace: true,
+    widgetConfig: { ...DEFAULT_WIDGET_CONFIG },
     workspaces: profiles.map((p) => ({
       id: `ws-${p.name.toLowerCase()}`,
       name: p.name,
@@ -266,6 +293,28 @@ function defaultData(): DevDockData {
   };
 }
 
+function normalizeProjectNotes(project: Partial<Project>): ProjectNote[] {
+  if (Array.isArray(project.projectNotes)) {
+    return project.projectNotes;
+  }
+  const legacy = (project.notes || "").trim();
+  if (!legacy || !project.id) return [];
+  const now = project.updatedAt || project.createdAt || new Date().toISOString();
+  return [
+    {
+      id: `note-legacy-${project.id}`,
+      projectId: project.id,
+      title: "Project Notes",
+      content: legacy,
+      colorHex: "#8B5CF6",
+      isPinned: true,
+      tags: [],
+      createdAt: project.createdAt || now,
+      updatedAt: now
+    }
+  ];
+}
+
 function loadStore(): DevDockData {
   ensureDataDir();
   if (!fs.existsSync(DATA_FILE)) {
@@ -282,12 +331,15 @@ function loadStore(): DevDockData {
       appearanceMode: parsed.appearanceMode || "system",
       projectsRootDirectory: parsed.projectsRootDirectory || "",
       organizeByWorkspace: parsed.organizeByWorkspace ?? true,
+      widgetConfig: normalizeWidgetConfig(parsed.widgetConfig),
       workspaces: parsed.workspaces || defaultData().workspaces,
       categories: parsed.categories?.length ? parsed.categories : DEFAULT_CATEGORIES,
       statuses: parsed.statuses?.length ? parsed.statuses : DEFAULT_STATUSES,
       projects: (parsed.projects || []).map((p) => ({
         ...p,
         notes: p.notes || "",
+        openCount: p.openCount ?? 0,
+        projectNotes: normalizeProjectNotes(p),
         icon: p.icon || "cube.box.fill",
         tags: p.tags || [],
         repositories: p.repositories || [],
@@ -305,16 +357,235 @@ function loadStore(): DevDockData {
 function saveStore(data: DevDockData): void {
   ensureDataDir();
   fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), "utf8");
+  syncTrayMenu(data);
 }
 
-function createWindow(): void {
+let mainWindow: BrowserWindow | null = null;
+let appTray: Tray | null = null;
+
+function resolveAppIconPath(): string {
+  const candidates = [
+    path.join(process.resourcesPath || "", "app-icon.png"),
+    path.join(__dirname, "../../dist/app-icon.png"),
+    path.join(__dirname, "../../public/app-icon.png")
+  ];
+  return candidates.find((p) => p && fs.existsSync(p)) || candidates[1];
+}
+
+function focusMainWindow(): BrowserWindow {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return mainWindow;
+  }
+  return createWindow();
+}
+
+function launchProjectDirectory(
+  directory: string,
+  ideId: string | undefined,
+  store: DevDockData
+): { ok: boolean; error?: string } {
+  if (!directory || !fs.existsSync(directory)) {
+    return { ok: false, error: `Directory not found: ${directory}` };
+  }
+  const ide = store.ides.find((i) => i.id === ideId) || store.ides.find((i) => i.isAvailable);
+  if (!ide) {
+    return { ok: false, error: "No IDE configured or detected." };
+  }
+
+  try {
+    if (process.platform === "darwin" && ide.applicationPath?.endsWith(".app")) {
+      const child = spawn("/usr/bin/open", ["-a", ide.applicationPath, directory], {
+        detached: true,
+        stdio: "ignore"
+      });
+      child.unref();
+      return { ok: true };
+    }
+
+    const targetCmd = ide.applicationPath || (ide.cliCommand ? commandExists(ide.cliCommand) : undefined);
+    if (!targetCmd) {
+      return { ok: false, error: `${ide.name} executable not found on this system.` };
+    }
+
+    const child = spawn(targetCmd, [directory], {
+      detached: true,
+      stdio: "ignore",
+      shell: process.platform === "win32"
+    });
+    child.unref();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+function launchProjectFromTray(projectId: string): void {
+  const store = loadStore();
+  const project = store.projects.find((p) => p.id === projectId);
+  if (!project) return;
+  const res = launchProjectDirectory(project.directory, project.ideId, store);
+  if (!res.ok) {
+    const win = focusMainWindow();
+    win.webContents.send("devdock:tray-open-project", project.id);
+    return;
+  }
+  const now = new Date().toISOString();
+  const next: DevDockData = {
+    ...store,
+    projects: store.projects.map((p) =>
+      p.id === project.id ? { ...p, openCount: (p.openCount ?? 0) + 1, lastOpenedAt: now, updatedAt: now } : p
+    )
+  };
+  saveStore(next);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("devdock:data-updated-from-tray", next);
+  }
+}
+
+function syncTrayMenu(data: DevDockData): void {
+  const cfg = normalizeWidgetConfig(data.widgetConfig);
+  if (!cfg.showStatusBarWidget) {
+    if (appTray) {
+      appTray.destroy();
+      appTray = null;
+    }
+    return;
+  }
+
+  if (!appTray) {
+    const icon = nativeImage.createFromPath(resolveAppIconPath()).resize({ width: 18, height: 18 });
+    appTray = new Tray(icon);
+    appTray.setToolTip("DevDock — Quick Launcher");
+  }
+
+  const archivedStatusIds = new Set(data.statuses.filter((s) => s.isArchived).map((s) => s.id));
+  const activeProjects = data.projects.filter(
+    (p) => !archivedStatusIds.has(p.statusId) && (!cfg.statusBarWorkspaceFilterId || p.workspaceId === cfg.statusBarWorkspaceFilterId)
+  );
+  const limit = Math.max(1, cfg.maxProjectsInStatusBar);
+
+  const projectLabel = (p: Project): string =>
+    cfg.statusBarShowOpenCounts ? `${p.name} (${p.openCount ?? 0}×)` : p.name;
+
+  const menuTemplate: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: "Open DevDock",
+      click: () => {
+        focusMainWindow();
+      }
+    },
+    {
+      label: "Widget Settings…",
+      click: () => {
+        const win = focusMainWindow();
+        win.webContents.send("devdock:tray-open-settings");
+      }
+    }
+  ];
+
+  const selectedList = cfg.statusBarSelectedProjectIds
+    .map((id) => data.projects.find((p) => p.id === id))
+    .filter((p): p is Project => Boolean(p));
+
+  if (selectedList.length > 0) {
+    menuTemplate.push({ type: "separator" }, { label: "Selected Projects", enabled: false });
+    for (const p of selectedList) {
+      menuTemplate.push({
+        label: projectLabel(p),
+        click: () => launchProjectFromTray(p.id)
+      });
+    }
+  }
+
+  for (const section of cfg.statusBarSections) {
+    if (section === "most_opened") {
+      const items = [...activeProjects]
+        .sort((a, b) => {
+          const diff = (b.openCount ?? 0) - (a.openCount ?? 0);
+          if (diff !== 0) return diff;
+          return (b.lastOpenedAt || b.updatedAt).localeCompare(a.lastOpenedAt || a.updatedAt);
+        })
+        .slice(0, limit);
+      if (items.length > 0) {
+        menuTemplate.push({ type: "separator" }, { label: "Most Opened", enabled: false });
+        for (const p of items) {
+          menuTemplate.push({ label: projectLabel(p), click: () => launchProjectFromTray(p.id) });
+        }
+      }
+    } else if (section === "favorites") {
+      const items = activeProjects
+        .filter((p) => p.isFavorite)
+        .sort((a, b) => (b.lastOpenedAt || b.updatedAt).localeCompare(a.lastOpenedAt || a.updatedAt))
+        .slice(0, limit);
+      if (items.length > 0) {
+        menuTemplate.push({ type: "separator" }, { label: "Favorites", enabled: false });
+        for (const p of items) {
+          menuTemplate.push({ label: projectLabel(p), click: () => launchProjectFromTray(p.id) });
+        }
+      }
+    } else if (section === "recent") {
+      const items = [...activeProjects]
+        .sort((a, b) => (b.lastOpenedAt || b.updatedAt).localeCompare(a.lastOpenedAt || a.updatedAt))
+        .slice(0, limit);
+      if (items.length > 0) {
+        menuTemplate.push({ type: "separator" }, { label: "Recently Opened", enabled: false });
+        for (const p of items) {
+          menuTemplate.push({ label: projectLabel(p), click: () => launchProjectFromTray(p.id) });
+        }
+      }
+    } else if (section === "pinned_notes") {
+      const pairs: Array<{ note: ProjectNote; project: Project }> = [];
+      for (const p of activeProjects) {
+        for (const note of p.projectNotes || []) {
+          if (note.isPinned) pairs.push({ note, project: p });
+        }
+      }
+      pairs.sort((a, b) => b.note.updatedAt.localeCompare(a.note.updatedAt));
+      const sliced = pairs.slice(0, Math.min(limit, 5));
+      if (sliced.length > 0) {
+        menuTemplate.push({ type: "separator" }, { label: "Pinned Notes (Copy)", enabled: false });
+        for (const { note, project } of sliced) {
+          menuTemplate.push({
+            label: `${note.title || "Note"} · ${project.name}`,
+            click: () => {
+              clipboard.writeText(note.content.trim() || note.title);
+            }
+          });
+        }
+      }
+    }
+  }
+
+  if (activeProjects.length > 0) {
+    menuTemplate.push(
+      { type: "separator" },
+      {
+        label: "Inspect Project",
+        submenu: activeProjects.slice(0, 15).map((p) => ({
+          label: p.name,
+          click: () => {
+            const win = focusMainWindow();
+            win.webContents.send("devdock:tray-open-project", p.id);
+          }
+        }))
+      }
+    );
+  }
+
+  appTray.setContextMenu(Menu.buildFromTemplate(menuTemplate));
+}
+
+function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1220,
     height: 780,
     minWidth: 980,
     minHeight: 640,
     title: "DevDock",
-    icon: path.join(__dirname, "../../dist/app-icon.png"),
+    icon: resolveAppIconPath(),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#18181b" : "#f5f5f7",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     webPreferences: {
@@ -324,21 +595,32 @@ function createWindow(): void {
     }
   });
 
+  mainWindow = win;
+  win.on("closed", () => {
+    if (mainWindow === win) {
+      mainWindow = null;
+    }
+  });
+
   if (process.env.VITE_DEV_SERVER_URL) {
     void win.loadURL(process.env.VITE_DEV_SERVER_URL);
   } else {
     void win.loadFile(path.join(__dirname, "../../dist/index.html"));
   }
+  return win;
 }
 
 app.whenReady().then(() => {
   const initial = loadStore();
   nativeTheme.themeSource = initial.appearanceMode;
   createWindow();
+  syncTrayMenu(initial);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
+    } else {
+      focusMainWindow();
     }
   });
 });
@@ -406,40 +688,7 @@ ipcMain.handle("devdock:verify-github-token", async (_event, token: string) => {
 });
 
 ipcMain.handle("devdock:launch-project", async (_event, directory: string, ideId?: string) => {
-  if (!directory || !fs.existsSync(directory)) {
-    return { ok: false, error: `Directory not found: ${directory}` };
-  }
-  const store = loadStore();
-  const ide = store.ides.find((i) => i.id === ideId) || store.ides.find((i) => i.isAvailable);
-  if (!ide) {
-    return { ok: false, error: "No IDE configured or detected." };
-  }
-
-  try {
-    if (process.platform === "darwin" && ide.applicationPath?.endsWith(".app")) {
-      const child = spawn("/usr/bin/open", ["-a", ide.applicationPath, directory], {
-        detached: true,
-        stdio: "ignore"
-      });
-      child.unref();
-      return { ok: true };
-    }
-
-    const targetCmd = ide.applicationPath || (ide.cliCommand ? commandExists(ide.cliCommand) : undefined);
-    if (!targetCmd) {
-      return { ok: false, error: `${ide.name} executable not found on this system.` };
-    }
-
-    const child = spawn(targetCmd, [directory], {
-      detached: true,
-      stdio: "ignore",
-      shell: process.platform === "win32"
-    });
-    child.unref();
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
+  return launchProjectDirectory(directory, ideId, loadStore());
 });
 
 ipcMain.handle("devdock:open-folder", async (_event, directory: string) => {
@@ -573,6 +822,415 @@ ipcMain.handle("devdock:fetch-github-repo-data", async (_event, fullName: string
     };
   }
 });
+
+async function resolveGitHubAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "DevDock"
+  };
+  const gh = commandExists("gh");
+  if (gh) {
+    try {
+      const { stdout } = await execFileAsync(gh, ["auth", "token"]);
+      const token = stdout.trim();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // Fall back to unauthenticated request
+    }
+  }
+  return headers;
+}
+
+ipcMain.handle("devdock:fetch-github-workflows", async (_event, fullName: string) => {
+  try {
+    const clean = fullName.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").trim();
+    const headers = await resolveGitHubAuthHeaders();
+    const res = await fetch(`https://api.github.com/repos/${clean}/actions/runs?per_page=15`, { headers });
+    if (!res.ok) {
+      return { runs: [], error: `GitHub API returned HTTP ${res.status}` };
+    }
+    const body = (await res.json()) as { workflow_runs?: unknown[] };
+    return { runs: body.workflow_runs || [] };
+  } catch (err) {
+    return {
+      runs: [],
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
+});
+
+function readLimitedUTF8(filePath: string, maxBytes = 12288): string | null {
+  try {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return null;
+    const fd = fs.openSync(filePath, "r");
+    try {
+      const buf = Buffer.alloc(maxBytes);
+      const read = fs.readSync(fd, buf, 0, maxBytes, 0);
+      return buf.subarray(0, read).toString("utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+}
+
+ipcMain.handle(
+  "devdock:suggest-deployments",
+  async (
+    _event,
+    directory: string,
+    projectName: string,
+    categoryName: string,
+    repoUrls: string[],
+    existingUrls: string[]
+  ): Promise<SuggestedDeploymentItem[]> => {
+    const suggestions: SuggestedDeploymentItem[] = [];
+    const safeSlug =
+      projectName
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, "")
+        .trim()
+        .replace(/\s+/g, "-") || "app";
+    const packageSlug = safeSlug.replace(/-/g, "");
+    let hasDetectedHosting = false;
+    let hasDetectedDistribution = false;
+
+    const primaryRepoUrl = repoUrls[0]?.replace(/\/+$/, "");
+    let repoFullName = "";
+    if (primaryRepoUrl) {
+      repoFullName = primaryRepoUrl.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "");
+      suggestions.push({
+        name: "GitHub Actions",
+        environmentType: "CI/CD",
+        provider: "GitHub Actions",
+        url: `${primaryRepoUrl}/actions`,
+        reason: `Workflows in ${repoFullName}`,
+        needsUserURL: false
+      });
+      suggestions.push({
+        name: "GitHub Releases",
+        environmentType: "Distribution",
+        provider: "GitHub Releases",
+        url: `${primaryRepoUrl}/releases`,
+        reason: `Releases in ${repoFullName}`,
+        needsUserURL: false
+      });
+      hasDetectedDistribution = true;
+    }
+
+    if (directory && fs.existsSync(directory)) {
+      const workflowsDir = path.join(directory, ".github", "workflows");
+      let workflowFiles: string[] = [];
+      try {
+        workflowFiles = fs
+          .readdirSync(workflowsDir)
+          .filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"))
+          .sort();
+      } catch {
+        workflowFiles = [];
+      }
+
+      let workflowBlob = "";
+      for (const wf of workflowFiles.slice(0, 8)) {
+        const text = readLimitedUTF8(path.join(workflowsDir, wf), 8192);
+        if (text) workflowBlob += `\n${text.toLowerCase()}`;
+      }
+
+      if (workflowBlob.includes("deploy-pages") || workflowBlob.includes("github-pages")) {
+        const [owner, repo] = repoFullName.split("/");
+        suggestions.push({
+          name: "GitHub Pages",
+          environmentType: "Production",
+          provider: "Deployed URL",
+          url: owner && repo ? `https://${owner.toLowerCase()}.github.io/${repo}` : `https://${safeSlug}.github.io`,
+          reason: "Detected GitHub Pages workflow",
+          needsUserURL: !owner || !repo
+        });
+        hasDetectedHosting = true;
+      }
+
+      if (workflowBlob.includes("upload-google-play") || workflowBlob.includes("fastlane supply")) {
+        suggestions.push({
+          name: "Google Play Store",
+          environmentType: "Play Store",
+          provider: "Google Play Store",
+          url: `https://play.google.com/store/apps/details?id=com.example.${packageSlug}`,
+          reason: "Detected Play Store deploy workflow",
+          needsUserURL: true
+        });
+        hasDetectedDistribution = true;
+      }
+
+      if (workflowBlob.includes("upload-testflight") || workflowBlob.includes("pilot")) {
+        suggestions.push({
+          name: "TestFlight Beta",
+          environmentType: "Preview",
+          provider: "TestFlight",
+          url: "https://testflight.apple.com",
+          reason: "Detected TestFlight workflow",
+          needsUserURL: true
+        });
+        hasDetectedDistribution = true;
+      }
+
+      const cnameRaw = readLimitedUTF8(path.join(directory, "CNAME"), 512);
+      const cnameLine = cnameRaw?.split(/\r?\n/)[0]?.trim();
+      if (cnameLine && !cnameLine.includes(" ")) {
+        suggestions.push({
+          name: "Custom Domain",
+          environmentType: "Production",
+          provider: "Deployed URL",
+          url: cnameLine.startsWith("http") ? cnameLine : `https://${cnameLine}`,
+          reason: "Extracted from CNAME",
+          needsUserURL: false
+        });
+        hasDetectedHosting = true;
+      }
+
+      for (const pkgRel of ["package.json", path.join("web", "package.json")]) {
+        const pkgText = readLimitedUTF8(path.join(directory, pkgRel), 16384);
+        if (!pkgText) continue;
+        try {
+          const pkg = JSON.parse(pkgText) as {
+            homepage?: string;
+            dependencies?: Record<string, string>;
+            devDependencies?: Record<string, string>;
+          };
+          if (pkg.homepage && /^https?:\/\//i.test(pkg.homepage) && !pkg.homepage.includes("github.com")) {
+            suggestions.push({
+              name: pkgRel.startsWith("web") ? "Web Landing Page" : "Live Website",
+              environmentType: "Production",
+              provider: "Deployed URL",
+              url: pkg.homepage,
+              reason: `Extracted homepage from ${pkgRel}`,
+              needsUserURL: false
+            });
+            hasDetectedHosting = true;
+          }
+          const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
+          if (allDeps.vercel && !fs.existsSync(path.join(directory, "vercel.json"))) {
+            suggestions.push({
+              name: "Vercel Production",
+              environmentType: "Production",
+              provider: "Vercel",
+              url: `https://${safeSlug}.vercel.app`,
+              reason: "Detected Vercel dependency",
+              needsUserURL: true
+            });
+            hasDetectedHosting = true;
+          }
+          if (allDeps["netlify-cli"] && !fs.existsSync(path.join(directory, "netlify.toml"))) {
+            suggestions.push({
+              name: "Netlify Production",
+              environmentType: "Production",
+              provider: "Netlify",
+              url: `https://${safeSlug}.netlify.app`,
+              reason: "Detected Netlify CLI dependency",
+              needsUserURL: true
+            });
+            hasDetectedHosting = true;
+          }
+        } catch {
+          // Ignore invalid JSON
+        }
+      }
+
+      if (fs.existsSync(path.join(directory, "vercel.json"))) {
+        suggestions.push({
+          name: "Vercel Production",
+          environmentType: "Production",
+          provider: "Vercel",
+          url: `https://${safeSlug}.vercel.app`,
+          reason: "Detected vercel.json",
+          needsUserURL: true
+        });
+        hasDetectedHosting = true;
+      }
+
+      if (fs.existsSync(path.join(directory, "netlify.toml")) || fs.existsSync(path.join(directory, "web", "netlify.toml"))) {
+        suggestions.push({
+          name: "Netlify Production",
+          environmentType: "Production",
+          provider: "Netlify",
+          url: `https://${safeSlug}.netlify.app`,
+          reason: "Detected netlify.toml",
+          needsUserURL: true
+        });
+        hasDetectedHosting = true;
+      }
+
+      if (fs.existsSync(path.join(directory, "fly.toml"))) {
+        suggestions.push({
+          name: "Fly.io Production",
+          environmentType: "Production",
+          provider: "Fly.io",
+          url: `https://${safeSlug}.fly.dev`,
+          reason: "Detected fly.toml",
+          needsUserURL: true
+        });
+        hasDetectedHosting = true;
+      }
+
+      if (fs.existsSync(path.join(directory, "render.yaml"))) {
+        suggestions.push({
+          name: "Render Production",
+          environmentType: "Production",
+          provider: "Render",
+          url: `https://${safeSlug}.onrender.com`,
+          reason: "Detected render.yaml",
+          needsUserURL: true
+        });
+        hasDetectedHosting = true;
+      }
+
+      if (fs.existsSync(path.join(directory, "railway.json")) || fs.existsSync(path.join(directory, "railway.toml"))) {
+        suggestions.push({
+          name: "Railway Production",
+          environmentType: "Production",
+          provider: "Railway",
+          url: `https://${safeSlug}.up.railway.app`,
+          reason: "Detected Railway config",
+          needsUserURL: true
+        });
+        hasDetectedHosting = true;
+      }
+
+      // Android / Google Play Store detection
+      const gradleCandidates = [
+        path.join(directory, "android", "app", "build.gradle.kts"),
+        path.join(directory, "android", "app", "build.gradle"),
+        path.join(directory, "app", "build.gradle.kts"),
+        path.join(directory, "app", "build.gradle")
+      ];
+      let androidId: string | null = null;
+      for (const gPath of gradleCandidates) {
+        const txt = readLimitedUTF8(gPath, 16384);
+        if (!txt) continue;
+        const m = txt.match(/applicationId\s*=?\s*["']([A-Za-z0-9_.]+)["']/);
+        if (m?.[1]) {
+          androidId = m[1];
+          break;
+        }
+      }
+      if (androidId || fs.existsSync(path.join(directory, "android"))) {
+        const pkgId = androidId || `com.example.${packageSlug}`;
+        suggestions.push({
+          name: "Google Play Store",
+          environmentType: "Play Store",
+          provider: "Google Play Store",
+          url: `https://play.google.com/store/apps/details?id=${pkgId}`,
+          reason: androidId ? `Detected applicationId ${androidId}` : "Detected Android project",
+          needsUserURL: !androidId
+        });
+        hasDetectedDistribution = true;
+      }
+
+      // Apple App Store / TestFlight detection
+      const isAppleProject =
+        fs.existsSync(path.join(directory, "ios")) ||
+        fs.existsSync(path.join(directory, "Package.swift")) ||
+        (() => {
+          try {
+            return fs.readdirSync(directory).some((f) => f.endsWith(".xcodeproj") || f.endsWith(".xcworkspace"));
+          } catch {
+            return false;
+          }
+        })();
+      if (isAppleProject) {
+        suggestions.push({
+          name: "App Store",
+          environmentType: "App Store",
+          provider: "App Store",
+          url: "https://apps.apple.com",
+          reason: "Detected Apple / iOS / macOS project",
+          needsUserURL: true
+        });
+        suggestions.push({
+          name: "TestFlight Beta",
+          environmentType: "Preview",
+          provider: "TestFlight",
+          url: "https://testflight.apple.com",
+          reason: "Apple beta distribution",
+          needsUserURL: true
+        });
+        hasDetectedDistribution = true;
+      }
+
+      // README live link extraction
+      const readme = readLimitedUTF8(path.join(directory, "README.md"), 16384);
+      if (readme) {
+        const urls = readme.match(/https?:\/\/[^\s)>\]"']+/g) || [];
+        const liveUrl = urls.find((u) => {
+          const low = u.toLowerCase();
+          return (
+            !low.includes("github.com") &&
+            !low.includes("localhost") &&
+            !low.includes("127.0.0.1") &&
+            !low.includes("img.shields.io") &&
+            !low.includes("badge") &&
+            !low.endsWith(".svg") &&
+            !low.endsWith(".png")
+          );
+        });
+        if (liveUrl) {
+          suggestions.push({
+            name: "Deployed URL",
+            environmentType: "Production",
+            provider: "Deployed URL",
+            url: liveUrl.replace(/[.,;]+$/, ""),
+            reason: "Extracted live URL from README.md",
+            needsUserURL: false
+          });
+          hasDetectedHosting = true;
+        }
+      }
+    }
+
+    const catLow = categoryName.toLowerCase();
+    if (!hasDetectedDistribution && (catLow.includes("mobile") || catLow.includes("ios") || catLow.includes("android"))) {
+      suggestions.push({
+        name: "Google Play Store",
+        environmentType: "Play Store",
+        provider: "Google Play Store",
+        url: `https://play.google.com/store/apps/details?id=com.example.${packageSlug}`,
+        reason: "Mobile app distribution",
+        needsUserURL: true
+      });
+      suggestions.push({
+        name: "App Store",
+        environmentType: "App Store",
+        provider: "App Store",
+        url: "https://apps.apple.com",
+        reason: "iOS / macOS App Store listing",
+        needsUserURL: true
+      });
+    }
+
+    if (!hasDetectedHosting) {
+      suggestions.push({
+        name: "Deployed URL",
+        environmentType: "Production",
+        provider: "Deployed URL",
+        url: `https://${safeSlug}.com`,
+        reason: "Production website or landing page",
+        needsUserURL: true
+      });
+    }
+
+    const existingNormalized = new Set(existingUrls.map((u) => u.trim().replace(/\/+$/, "").toLowerCase()));
+    const seen = new Set<string>();
+    return suggestions.filter((s) => {
+      const key = `${s.name.toLowerCase()}|${s.url.trim().replace(/\/+$/, "").toLowerCase()}`;
+      const normUrl = s.url.trim().replace(/\/+$/, "").toLowerCase();
+      if (existingNormalized.has(normUrl) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+);
 
 ipcMain.handle("devdock:open-external", async (_event, url: string) => {
   await shell.openExternal(url);

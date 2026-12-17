@@ -43,6 +43,7 @@ struct ProjectsBrowserView: View {
     @State private var showOrganizeWorkspaceConfirm = false
     @State private var showAddCodeWorkspaceSheet = false
     @State private var editingIDEWorkspace: IDEWorkspaceRecord? = nil
+    @State private var parsedCodeWorkspaces: [String: ParsedCodeWorkspace] = [:]
 
     private var baseProjects: [Project] {
         if let workspace {
@@ -453,6 +454,19 @@ struct ProjectsBrowserView: View {
             }
             .padding(24)
         }
+        .task(id: store.ideWorkspaces.map(\.filePath)) {
+            let paths = Array(Set(store.ideWorkspaces.map(\.filePath)))
+            let parsed = await Task.detached(priority: .userInitiated) {
+                var result: [String: ParsedCodeWorkspace] = [:]
+                for path in paths {
+                    if let item = try? IDEWorkspaceService.parseCodeWorkspace(at: URL(fileURLWithPath: path)) {
+                        result[path] = item
+                    }
+                }
+                return result
+            }.value
+            parsedCodeWorkspaces = parsed
+        }
         .sheet(item: $editingWorkspaceForSheet) { ws in
             WorkspaceEditorSheet(store: store, existing: ws)
         }
@@ -498,7 +512,7 @@ struct ProjectsBrowserView: View {
 
     @ViewBuilder
     private func ideWorkspaceCard(_ record: IDEWorkspaceRecord) -> some View {
-        let parsed = try? IDEWorkspaceService.parseCodeWorkspace(at: URL(fileURLWithPath: record.filePath))
+        let parsed = parsedCodeWorkspaces[record.filePath]
         let ide = store.ideConfigurations.first(where: { $0.id == record.ideId })
         let category = store.categories.first(where: { $0.id == record.categoryId })
         let folderCount = parsed?.folders.count ?? 0

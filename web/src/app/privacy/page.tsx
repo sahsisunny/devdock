@@ -66,7 +66,7 @@ export default async function PrivacyPage() {
             <p>
               DevDock only makes outbound network requests to GitHub (<code>api.github.com</code>{" "}
               and <code>github.com</code>) when you connect an account or explicitly refresh
-              repository pull requests, issues, and commits.
+              GitHub Actions workflows and repository details.
             </p>
           </section>
 

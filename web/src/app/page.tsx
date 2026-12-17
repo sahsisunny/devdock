@@ -2,11 +2,13 @@ import Link from "next/link";
 import {
   Cpu,
   Download,
+  FileText,
   FolderKanban,
   GitBranch,
   HardDrive,
   Laptop,
   Layers,
+  LayoutGrid,
   ShieldCheck,
   Sparkles,
   Terminal,
@@ -26,21 +28,33 @@ const FEATURES = [
   },
   {
     icon: FolderKanban,
-    title: "Project Command Center",
+    title: "Streamlined Project Command Center",
     description:
-      "Per-project workspace with configurable tabs for Overview, Repositories, Pull Requests, Issues, Commits, Deployments, Links, and quick Folder/Terminal actions.",
+      "Clean 5-tab workspace for Overview, Notes, Deployments, Links & Resources, and Settings—complete with open-count tracking and quick Folder/Terminal actions.",
+  },
+  {
+    icon: FileText,
+    title: "Interactive Multi-Note Workspace",
+    description:
+      "Create multiple color-coded notes per project with templates, tag filters, pinning, clipboard copy, and interactive checklists that sync with quick-launcher widgets.",
+  },
+  {
+    icon: GitBranch,
+    title: "GitHub Actions & Smart Deployments",
+    description:
+      "View live GitHub Actions workflow runs alongside smart project-aware suggestions for Deployed URLs, Google Play Store, App Store, TestFlight, Netlify, Vercel, and Releases.",
+  },
+  {
+    icon: LayoutGrid,
+    title: "Desktop Widget & Quick Launcher",
+    description:
+      "Add native macOS WidgetKit widgets to your Desktop or launch projects and copy pinned notes from the macOS Menu Bar and Windows/Linux System Tray.",
   },
   {
     icon: Sparkles,
     title: "On-Device Apple Intelligence (macOS)",
     description:
       "On macOS, DevDock uses Apple Foundation Models with local heuristic fallback to suggest titles, descriptions, categories, and briefs—zero cloud AI.",
-  },
-  {
-    icon: GitBranch,
-    title: "Multi-Account Git & GitHub",
-    description:
-      "Detects local GitHub CLI accounts and PATs, maps defaults per Profile or project, and inspects local Git branches, remotes, and uncommitted changes.",
   },
   {
     icon: Laptop,
@@ -71,15 +85,15 @@ const HOW_IT_WORKS = [
   },
   {
     step: "03",
-    title: "Multi-Account Git & GitHub Sync",
+    title: "GitHub Actions & Smart Deployments",
     detail:
-      "Maps personal and work GitHub accounts per Profile or project and fetches pull requests, issues, and commits on demand.",
+      "Maps personal and work GitHub accounts per Profile or project, fetches live GitHub Actions workflow runs, and suggests live deployment and store links.",
   },
   {
     step: "04",
     title: "Native macOS + Cross-Platform Desktop",
     detail:
-      "macOS runs the native Swift 6 & SwiftUI app with Apple Intelligence, while Windows and Linux run the matching Electron desktop app.",
+      "macOS runs the native Swift 6 & SwiftUI app with WidgetKit Desktop Widgets and Apple Intelligence, while Windows and Linux run the matching Electron desktop app with System Tray Quick Launcher.",
   },
 ];
 
@@ -94,7 +108,7 @@ const FAQS = [
   },
   {
     q: "What is the difference between the macOS and Windows / Linux editions?",
-    a: "macOS runs our native Swift 6 & SwiftUI app (including Apple Foundation Models on-device AI). Windows and Linux run our Electron desktop app with matching Profiles, Categories, Statuses, Command Center, and IDE launching—without Apple-only AI features.",
+    a: "macOS runs our native Swift 6 & SwiftUI app (with WidgetKit Desktop Widgets, Menu Bar Status Widget, and Apple Foundation Models on-device AI). Windows and Linux run our Electron desktop app with matching Profiles, Categories, Statuses, 5-tab Command Center, Interactive Notes, GitHub Actions, System Tray Quick Launcher, and IDE launching—without Apple-only AI features.",
   },
   {
     q: "Which operating systems and IDEs are supported?",

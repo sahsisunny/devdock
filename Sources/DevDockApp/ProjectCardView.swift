@@ -25,16 +25,9 @@ struct ProjectCardView: View {
         store.repositories(for: project.id).count
     }
 
-    private var customIconImage: NSImage? {
-        guard project.icon.hasPrefix("/") else { return nil }
-        if project.icon.hasSuffix(".app") {
-            return NSWorkspace.shared.icon(forFile: project.icon)
-        }
-        return NSImage(contentsOfFile: project.icon)
-    }
-
+    @MainActor
     private var accentColor: Color {
-        if let dominant = customIconImage?.dominantAccentColor() {
+        if let dominant = DevDockImageCache.shared.dominantAccentColor(for: project.icon) {
             return dominant
         }
         if let hex = workspace?.colorHex {
@@ -271,18 +264,8 @@ struct ProjectCardView: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(Color(nsColor: .controlBackgroundColor))
 
-                if let customIconImage {
-                    Image(nsImage: customIconImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 120, height: 120)
-                        .blur(radius: 46)
-                        .opacity(isHovered ? 0.45 : 0.30)
-                        .offset(x: -10, y: -10)
-                }
-
                 RadialGradient(
-                    colors: [accentColor.opacity(isHovered ? 0.36 : 0.26), accentColor.opacity(0.08), .clear],
+                    colors: [accentColor.opacity(isHovered ? 0.36 : 0.28), accentColor.opacity(0.08), .clear],
                     center: UnitPoint(x: 0.14, y: 0.16),
                     startRadius: 8,
                     endRadius: 210
@@ -304,7 +287,7 @@ struct ProjectCardView: View {
                     lineWidth: isHovered ? 1.25 : 1
                 )
         )
-        .shadow(color: accentColor.opacity(isHovered ? 0.16 : 0.06), radius: 12, x: 0, y: 4)
+        .shadow(color: accentColor.opacity(isHovered ? 0.12 : 0.04), radius: 4, x: 0, y: 2)
         .contentShape(Rectangle())
         .draggable(project.id)
         .onTapGesture(count: 2) {
@@ -314,9 +297,7 @@ struct ProjectCardView: View {
             onSelect()
         }
         .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.15)) {
-                isHovered = hovering
-            }
+            isHovered = hovering
         }
     }
 }

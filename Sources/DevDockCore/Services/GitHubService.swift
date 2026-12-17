@@ -103,6 +103,36 @@ public final class GitHubService: Sendable {
         return try decode([GitHubRepoDTO].self, from: data)
     }
 
+    public func fetchWorkflowRuns(
+        repository: ProjectRepository,
+        token: String?,
+        perPage: Int = 10
+    ) async throws -> [GitHubWorkflowRun] {
+        let owner = repository.owner
+        let repoName = repository.repositoryName
+        let path = "/repos/\(owner)/\(repoName)/actions/runs?per_page=\(perPage)"
+        let data = try await request(path: path, token: token)
+        let response = try decode(WorkflowRunsResponseDTO.self, from: data)
+        let now = Date()
+        return response.workflowRuns.map { dto in
+            GitHubWorkflowRun(
+                id: dto.id,
+                repositoryId: repository.id,
+                repositoryFullName: repository.fullName,
+                name: dto.name ?? "Workflow",
+                displayTitle: dto.displayTitle ?? dto.name ?? "Run #\(dto.runNumber)",
+                status: dto.status ?? "completed",
+                conclusion: dto.conclusion,
+                headBranch: dto.headBranch,
+                event: dto.event ?? "push",
+                runNumber: dto.runNumber,
+                htmlUrl: dto.htmlUrl,
+                createdAt: parseISO(dto.createdAt) ?? now,
+                updatedAt: parseISO(dto.updatedAt) ?? now
+            )
+        }
+    }
+
     public func syncRepository(
         repository: ProjectRepository,
         token: String?
@@ -347,6 +377,42 @@ public final class GitHubService: Sendable {
         enum CodingKeys: String, CodingKey {
             case sha, commit, author
             case htmlUrl = "html_url"
+        }
+    }
+
+    private struct WorkflowRunsResponseDTO: Decodable {
+        let workflowRuns: [WorkflowRunDTO]
+
+        enum CodingKeys: String, CodingKey {
+            case workflowRuns = "workflow_runs"
+        }
+    }
+
+    private struct WorkflowRunDTO: Decodable {
+        let id: Int
+        let name: String?
+        let displayTitle: String?
+        let status: String?
+        let conclusion: String?
+        let headBranch: String?
+        let event: String?
+        let runNumber: Int
+        let htmlUrl: String
+        let createdAt: String?
+        let updatedAt: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case displayTitle = "display_title"
+            case status
+            case conclusion
+            case headBranch = "head_branch"
+            case event
+            case runNumber = "run_number"
+            case htmlUrl = "html_url"
+            case createdAt = "created_at"
+            case updatedAt = "updated_at"
         }
     }
 }

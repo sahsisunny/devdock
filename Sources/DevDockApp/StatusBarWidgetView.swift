@@ -1,0 +1,817 @@
+import AppKit
+import DevDockCore
+import SwiftUI
+
+// MARK: - Status Bar MenuBarExtra View
+
+private struct WidgetContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+struct StatusBarWidgetView: View {
+    let store: DevDockStore?
+    let onOpenProjectInApp: (Project) -> Void
+    let onOpenMainWindow: () -> Void
+
+    @State private var isConfiguring = false
+    @State private var contentHeight: CGFloat = 340
+    @State private var configHeight: CGFloat = 340
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerBar
+
+            Divider()
+
+            if let store {
+                if isConfiguring {
+                    WidgetInlineConfigView(
+                        store: store,
+                        title: "Configure Status Bar",
+                        mode: .statusBar,
+                        measuredHeight: $configHeight,
+                        onDone: {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                isConfiguring = false
+                            }
+                        }
+                    )
+                } else {
+                    widgetContent(store: store)
+                }
+            } else {
+                ContentUnavailableView(
+                    "DevDock Unavailable",
+                    systemImage: "exclamationmark.triangle.fill",
+                    description: Text("Database store could not be initialized.")
+                )
+                .frame(height: 220)
+            }
+        }
+        .frame(width: 360)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var headerBar: some View {
+        HStack(spacing: 8) {
+            IconBadge(systemImage: "dock.rectangle", color: .accentColor, size: 26)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("DevDock")
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                if let store, let filterId = store.widgetConfig.statusBarWorkspaceFilterId,
+                   let ws = store.workspaces.first(where: { $0.id == filterId }) {
+                    Text(ws.name)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color(hex: ws.colorHex))
+                        .lineLimit(1)
+                } else {
+                    Text("Quick Launcher")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                onOpenMainWindow()
+            } label: {
+                Label("Open App", systemImage: "macwindow")
+            }
+            .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+            .help("Open DevDock Main Window")
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    isConfiguring.toggle()
+                }
+            } label: {
+                Image(systemName: isConfiguring ? "gearshape.fill" : "gearshape")
+                    .foregroundStyle(isConfiguring ? Color.accentColor : Color.primary)
+            }
+            .buttonStyle(DevDockIconButtonStyle(size: 28))
+            .help("Configure Status Bar")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    @ViewBuilder
+    private func widgetContent(store: DevDockStore) -> some View {
+        let selectedItems = store.selectedProjects(ids: store.widgetConfig.statusBarSelectedProjectIds)
+        let sections = orderedSections(store.widgetConfig.statusBarSections, fallback: [.mostOpened])
+        let workspaceId = store.widgetConfig.statusBarWorkspaceFilterId
+        let limit = store.widgetConfig.maxProjectsInStatusBar
+        let showCounts = store.widgetConfig.statusBarShowOpenCounts
+
+        let hasAnyItems = !selectedItems.isEmpty || sections.contains { section in
+            switch section {
+            case .mostOpened:
+                return !store.mostOpenedProjects(limit: limit, workspaceId: workspaceId).isEmpty
+            case .favorites:
+                return !store.favoriteProjects(limit: limit, workspaceId: workspaceId).isEmpty
+            case .recent:
+                return !store.recentProjects(limit: limit, workspaceId: workspaceId).isEmpty
+            case .pinnedNotes:
+                return !store.pinnedNotes(limit: limit, workspaceId: workspaceId).isEmpty
+            }
+        }
+
+        if !hasAnyItems {
+            VStack(spacing: 10) {
+                Image(systemName: "tray")
+                    .font(.system(size: 24))
+                    .foregroundStyle(.secondary)
+                Text("No matching projects or notes")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Add projects in DevDock or adjust your widget filters.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("Open DevDock") {
+                    onOpenMainWindow()
+                }
+                .buttonStyle(DevDockPrimaryButtonStyle(compact: true))
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        } else {
+            ScrollView {
+                WidgetSectionsStack(
+                    store: store,
+                    selectedProjects: selectedItems,
+                    sections: sections,
+                    projectLimit: limit,
+                    notesLimit: min(limit, 5),
+                    workspaceId: workspaceId,
+                    showOpenCounts: showCounts,
+                    onOpenProjectInApp: onOpenProjectInApp
+                )
+                .padding(12)
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: WidgetContentHeightKey.self, value: proxy.size.height)
+                    }
+                )
+            }
+            .frame(height: min(max(contentHeight, 120), 440))
+            .onPreferenceChange(WidgetContentHeightKey.self) { height in
+                if height > 0 {
+                    contentHeight = height
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Shared Widget Sections & Rows
+
+private func orderedSections(_ selected: [WidgetSectionKind], fallback: [WidgetSectionKind]) -> [WidgetSectionKind] {
+    let source = selected.isEmpty ? fallback : selected
+    let set = Set(source)
+    return WidgetSectionKind.allCases.filter { set.contains($0) }
+}
+
+private struct WidgetSectionsStack: View {
+    let store: DevDockStore
+    let selectedProjects: [Project]
+    let sections: [WidgetSectionKind]
+    let projectLimit: Int
+    let notesLimit: Int
+    let workspaceId: String?
+    let showOpenCounts: Bool
+    let onOpenProjectInApp: (Project) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !selectedProjects.isEmpty {
+                projectSection(
+                    title: "Selected Projects",
+                    systemImage: "pin.circle.fill",
+                    color: .indigo,
+                    projects: selectedProjects
+                )
+            }
+
+            ForEach(sections) { section in
+                switch section {
+                case .mostOpened:
+                    let items = store.mostOpenedProjects(limit: projectLimit, workspaceId: workspaceId)
+                    if !items.isEmpty {
+                        projectSection(
+                            title: section.displayName,
+                            systemImage: section.systemImage,
+                            color: .orange,
+                            projects: items
+                        )
+                    }
+                case .favorites:
+                    let items = store.favoriteProjects(limit: projectLimit, workspaceId: workspaceId)
+                    if !items.isEmpty {
+                        projectSection(
+                            title: section.displayName,
+                            systemImage: section.systemImage,
+                            color: .yellow,
+                            projects: items
+                        )
+                    }
+                case .recent:
+                    let items = store.recentProjects(limit: projectLimit, workspaceId: workspaceId)
+                    if !items.isEmpty {
+                        projectSection(
+                            title: section.displayName,
+                            systemImage: section.systemImage,
+                            color: .blue,
+                            projects: items
+                        )
+                    }
+                case .pinnedNotes:
+                    let notes = store.pinnedNotes(limit: notesLimit, workspaceId: workspaceId)
+                    if !notes.isEmpty {
+                        notesSection(notes: notes)
+                    }
+                }
+            }
+        }
+    }
+
+    private func projectSection(title: String, systemImage: String, color: Color, projects: [Project]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(color)
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(projects.count)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+            }
+            .padding(.horizontal, 2)
+
+            VStack(spacing: 5) {
+                ForEach(projects) { project in
+                    WidgetProjectRow(
+                        store: store,
+                        project: project,
+                        showOpenCount: showOpenCounts,
+                        onOpenProjectInApp: onOpenProjectInApp
+                    )
+                }
+            }
+        }
+    }
+
+    private func notesSection(notes: [(note: ProjectNote, project: Project)]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: WidgetSectionKind.pinnedNotes.systemImage)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.purple)
+                Text(WidgetSectionKind.pinnedNotes.displayName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(notes.count)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+            }
+            .padding(.horizontal, 2)
+
+            VStack(spacing: 5) {
+                ForEach(notes, id: \.note.id) { item in
+                    WidgetPinnedNoteRow(
+                        note: item.note,
+                        project: item.project,
+                        onInspectProject: { onOpenProjectInApp(item.project) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private struct WidgetProjectRow: View {
+    let store: DevDockStore
+    let project: Project
+    let showOpenCount: Bool
+    let onOpenProjectInApp: (Project) -> Void
+
+    @State private var isHovered = false
+
+    private var workspace: Workspace? {
+        store.workspaces.first(where: { $0.id == project.workspaceId })
+    }
+
+    private var accentColor: Color {
+        if let hex = workspace?.colorHex {
+            return Color(hex: hex)
+        }
+        return Color(hex: project.status.colorHex)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button {
+                onOpenProjectInApp(project)
+            } label: {
+                HStack(spacing: 8) {
+                    IconBadge(systemImage: project.icon, color: accentColor, size: 26)
+
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(project.name)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        HStack(spacing: 4) {
+                            if let workspace {
+                                Circle()
+                                    .fill(Color(hex: workspace.colorHex))
+                                    .frame(width: 6, height: 6)
+                                Text(workspace.name)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            } else {
+                                Text(project.status.name)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Inspect \(project.name) in DevDock")
+
+            if showOpenCount {
+                Text("\(project.openCount)×")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+                    .help("\(project.openCount) \(project.openCount == 1 ? "open" : "opens")")
+            }
+
+            HStack(spacing: 4) {
+                Button {
+                    store.openProjectInIDE(project)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 24, height: 24)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help("Launch in IDE")
+
+                Button {
+                    onOpenProjectInApp(project)
+                } label: {
+                    Image(systemName: "arrow.up.forward.square")
+                }
+                .buttonStyle(DevDockIconButtonStyle(size: 24))
+                .help("Inspect in App")
+
+                Button {
+                    store.openProjectInFinder(project)
+                } label: {
+                    Image(systemName: "folder")
+                }
+                .buttonStyle(DevDockIconButtonStyle(size: 24))
+                .disabled(!project.hasConfiguredDirectory)
+                .help("Reveal in Finder")
+
+                Button {
+                    store.openProjectInTerminal(project)
+                } label: {
+                    Image(systemName: "terminal")
+                }
+                .buttonStyle(DevDockIconButtonStyle(size: 24))
+                .disabled(!project.hasConfiguredDirectory)
+                .help("Open in Terminal")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isHovered ? Color.primary.opacity(0.06) : Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Color.primary.opacity(isHovered ? 0.14 : 0.08), lineWidth: 1)
+        )
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
+}
+
+private struct WidgetPinnedNoteRow: View {
+    let note: ProjectNote
+    let project: Project
+    let onInspectProject: () -> Void
+
+    @State private var copied = false
+
+    private var previewText: String {
+        let trimmed = note.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "No note body" : trimmed
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Color(hex: note.colorHex))
+                .frame(width: 3)
+                .padding(.vertical, 2)
+
+            Button(action: onInspectProject) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(note.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text("·")
+                            .foregroundStyle(.secondary)
+                        Text(project.name)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Text(previewText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Open \(project.name) in DevDock")
+
+            Button {
+                let textToCopy = note.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? note.title
+                    : note.content
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(textToCopy, forType: .string)
+                copied = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1.5))
+                    copied = false
+                }
+            } label: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .foregroundStyle(copied ? Color.green : Color.primary)
+            }
+            .buttonStyle(DevDockIconButtonStyle(size: 24))
+            .help("Copy note to clipboard")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - Inline Quick Configuration Panel
+
+private struct WidgetInlineConfigView: View {
+    enum Mode {
+        case statusBar
+        case dashboard
+    }
+
+    let store: DevDockStore
+    let title: String
+    let mode: Mode
+    @Binding var measuredHeight: CGFloat
+    let onDone: () -> Void
+
+    private var limitOptions: [Int] {
+        mode == .statusBar ? [3, 5, 8, 10] : [3, 4, 6, 8]
+    }
+
+    private var activeSections: [WidgetSectionKind] {
+        mode == .statusBar ? store.widgetConfig.statusBarSections : store.widgetConfig.dashboardSections
+    }
+
+    private var activeLimit: Int {
+        mode == .statusBar ? store.widgetConfig.maxProjectsInStatusBar : store.widgetConfig.maxProjectsInDashboard
+    }
+
+    private var activeSelectedIds: [String] {
+        mode == .statusBar ? store.widgetConfig.statusBarSelectedProjectIds : store.widgetConfig.desktopSelectedProjectIds
+    }
+
+    private var availableProjects: [Project] {
+        store.projects
+            .filter { !store.resolvedStatus(for: $0).isArchived }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Button("Done", action: onDone)
+                        .buttonStyle(DevDockPrimaryButtonStyle(compact: true))
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Visible Sections")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+
+                    ForEach(WidgetSectionKind.allCases) { section in
+                        Toggle(isOn: sectionBinding(section)) {
+                            Label(section.displayName, systemImage: section.systemImage)
+                                .font(.system(size: 12))
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Selected Projects")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Menu {
+                            ForEach(availableProjects) { project in
+                                let isChosen = activeSelectedIds.contains(project.id)
+                                Button {
+                                    toggleSelectedProject(project.id)
+                                } label: {
+                                    HStack {
+                                        Text(project.name)
+                                        if isChosen {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                            }
+                            if !activeSelectedIds.isEmpty {
+                                Divider()
+                                Button("Clear All", role: .destructive) {
+                                    clearSelectedProjects()
+                                }
+                            }
+                        } label: {
+                            Label("Choose…", systemImage: "plus.circle")
+                                .font(.system(size: 11.5, weight: .medium))
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                    }
+
+                    let chosen = store.selectedProjects(ids: activeSelectedIds)
+                    if chosen.isEmpty {
+                        Text("None selected (auto sections only)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        DevDockFlowLayout(spacing: 5) {
+                            ForEach(chosen) { project in
+                                HStack(spacing: 4) {
+                                    Text(project.name)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .lineLimit(1)
+                                    Button {
+                                        toggleSelectedProject(project.id)
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 8.5, weight: .bold))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            }
+                        }
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Max Projects")
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Picker("Max Projects", selection: limitBinding) {
+                            ForEach(limitOptions, id: \.self) { count in
+                                Text("\(count)").tag(count)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 150)
+                    }
+
+                    HStack {
+                        Text("Profile Filter")
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Picker("Profile Filter", selection: workspaceFilterBinding) {
+                            Text("All Profiles").tag(String?.none)
+                            ForEach(store.workspaces.filter { !$0.isArchived }) { ws in
+                                Text(ws.name).tag(Optional(ws.id))
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(maxWidth: 160)
+                    }
+                }
+                .padding(10)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Show Open Counts", isOn: showOpenCountsBinding)
+                        .font(.system(size: 12))
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+            .padding(12)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: WidgetContentHeightKey.self, value: proxy.size.height)
+                }
+            )
+        }
+        .frame(height: min(max(measuredHeight, 240), 440))
+        .onPreferenceChange(WidgetContentHeightKey.self) { height in
+            if height > 0 {
+                measuredHeight = height
+            }
+        }
+    }
+
+    private func toggleSelectedProject(_ projectId: String) {
+        updateConfig { config in
+            var ids = mode == .statusBar ? config.statusBarSelectedProjectIds : config.desktopSelectedProjectIds
+            if let idx = ids.firstIndex(of: projectId) {
+                ids.remove(at: idx)
+            } else {
+                ids.append(projectId)
+            }
+            if mode == .statusBar {
+                config.statusBarSelectedProjectIds = ids
+            } else {
+                config.desktopSelectedProjectIds = ids
+            }
+        }
+    }
+
+    private func clearSelectedProjects() {
+        updateConfig { config in
+            if mode == .statusBar {
+                config.statusBarSelectedProjectIds = []
+            } else {
+                config.desktopSelectedProjectIds = []
+            }
+        }
+    }
+
+    private func updateConfig(_ mutate: (inout DevDockCore.WidgetConfiguration) -> Void) {
+        var updated = store.widgetConfig
+        mutate(&updated)
+        try? store.saveWidgetConfig(updated)
+    }
+
+    private func sectionBinding(_ section: WidgetSectionKind) -> Binding<Bool> {
+        Binding(
+            get: { activeSections.contains(section) },
+            set: { isOn in
+                updateConfig { config in
+                    var current = mode == .statusBar ? config.statusBarSections : config.dashboardSections
+                    if isOn {
+                        if !current.contains(section) {
+                            current.append(section)
+                        }
+                    } else {
+                        current.removeAll { $0 == section }
+                    }
+                    let ordered = WidgetSectionKind.allCases.filter { current.contains($0) }
+                    if mode == .statusBar {
+                        config.statusBarSections = ordered
+                    } else {
+                        config.dashboardSections = ordered
+                    }
+                }
+            }
+        )
+    }
+
+    private var limitBinding: Binding<Int> {
+        Binding(
+            get: { activeLimit },
+            set: { newValue in
+                updateConfig { config in
+                    if mode == .statusBar {
+                        config.maxProjectsInStatusBar = newValue
+                    } else {
+                        config.maxProjectsInDashboard = newValue
+                    }
+                }
+            }
+        )
+    }
+
+    private var workspaceFilterBinding: Binding<String?> {
+        Binding(
+            get: {
+                mode == .statusBar
+                    ? store.widgetConfig.statusBarWorkspaceFilterId
+                    : store.widgetConfig.desktopWorkspaceFilterId
+            },
+            set: { newValue in
+                updateConfig { config in
+                    if mode == .statusBar {
+                        config.statusBarWorkspaceFilterId = newValue
+                    } else {
+                        config.desktopWorkspaceFilterId = newValue
+                    }
+                }
+            }
+        )
+    }
+
+    private var showOpenCountsBinding: Binding<Bool> {
+        Binding(
+            get: {
+                mode == .statusBar
+                    ? store.widgetConfig.statusBarShowOpenCounts
+                    : store.widgetConfig.desktopShowOpenCounts
+            },
+            set: { newValue in
+                updateConfig { config in
+                    if mode == .statusBar {
+                        config.statusBarShowOpenCounts = newValue
+                    } else {
+                        config.desktopShowOpenCounts = newValue
+                    }
+                }
+            }
+        )
+    }
+}
+
+// MARK: - AppKit Window Helpers
+
+@MainActor
+func activateOrOpenMainWindow(openWindow: OpenWindowAction) {
+    NSApp.activate()
+    if let existing = NSApp.windows.first(where: { window in
+        let id = window.identifier?.rawValue ?? ""
+        let isMainIdentifier = id.hasPrefix("main")
+        let isMainTitle = window.title == "DevDock"
+        return (isMainIdentifier || isMainTitle) && (window.isVisible || window.isMiniaturized)
+    }) {
+        if existing.isMiniaturized {
+            existing.deminiaturize(nil)
+        }
+        existing.makeKeyAndOrderFront(nil)
+    } else {
+        openWindow(id: "main")
+    }
+}

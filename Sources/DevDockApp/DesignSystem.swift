@@ -1,7 +1,72 @@
 import AppKit
 import DevDockCore
+import Observation
 import SwiftUI
 import UniformTypeIdentifiers
+
+@Observable
+@MainActor
+public final class SystemAppearanceMonitor {
+    public static let shared = SystemAppearanceMonitor()
+
+    public private(set) var systemColorScheme: ColorScheme
+
+    @ObservationIgnored
+    private var appearanceObservation: NSKeyValueObservation?
+    @ObservationIgnored
+    private var distributedObserver: NSObjectProtocol?
+
+    private init() {
+        self.systemColorScheme = Self.detectSystemColorScheme()
+    }
+
+    public func startIfNeeded() {
+        if distributedObserver == nil {
+            distributedObserver = DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.refresh()
+                }
+            }
+        }
+        if appearanceObservation == nil, let app = NSApp {
+            app.appearance = nil
+            appearanceObservation = app.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    self?.refresh()
+                }
+            }
+        }
+        refresh()
+    }
+
+    public func refresh() {
+        let detected = Self.detectSystemColorScheme()
+        if systemColorScheme != detected {
+            systemColorScheme = detected
+        }
+    }
+
+    public func resolvedColorScheme(for mode: AppearanceMode) -> ColorScheme {
+        switch mode {
+        case .system: return systemColorScheme
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    private static func detectSystemColorScheme() -> ColorScheme {
+        if let app = NSApp, app.appearance == nil {
+            let match = app.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+            return match == .darkAqua ? .dark : .light
+        }
+        let style = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+        return style == "Dark" ? .dark : .light
+    }
+}
 
 public enum AppearanceMode: String, CaseIterable, Identifiable {
     case system = "system"
@@ -27,19 +92,32 @@ public enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 
     @MainActor
-    public func applyToApplication() {
-        let target: NSAppearance?
+    public var nsAppearance: NSAppearance? {
         switch self {
-        case .system:
-            target = nil
-        case .light:
-            target = NSAppearance(named: .aqua)
-        case .dark:
-            target = NSAppearance(named: .darkAqua)
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
         }
-        NSApp?.appearance = target
+    }
+
+    @MainActor
+    public func applyToApplication() {
+        // Keep NSApp.appearance nil so the macOS menu bar status item and
+        // SystemAppearanceMonitor always track the system appearance.
+        NSApp?.appearance = nil
+        SystemAppearanceMonitor.shared.startIfNeeded()
+        let resolvedScheme = SystemAppearanceMonitor.shared.resolvedColorScheme(for: self)
+        let target = NSAppearance(named: resolvedScheme == .dark ? .darkAqua : .aqua)
         for window in NSApp?.windows ?? [] {
-            window.appearance = target
+            let className = NSStringFromClass(type(of: window))
+            if className.contains("StatusBar") {
+                window.appearance = nil
+            } else {
+                window.appearance = target
+                window.viewsNeedDisplay = true
+                window.contentView?.needsDisplay = true
+                window.contentView?.superview?.needsDisplay = true
+            }
         }
     }
 }
@@ -331,7 +409,7 @@ public struct SurfaceCard<Content: View>: View {
                         lineWidth: isHighlighted ? 1.25 : 1
                     )
             )
-            .shadow(color: Color.black.opacity(0.06), radius: 6, x: 0, y: 2)
+            .shadow(color: Color.black.opacity(0.04), radius: 3, x: 0, y: 1)
     }
 }
 
@@ -410,6 +488,136 @@ public struct KPICard: View {
     }
 }
 
+/// Main-actor in-memory cache for resolved app/file icons, resized compact icons,
+/// IDE application icons, and sampled dominant accent colors.
+@MainActor
+public final class DevDockImageCache {
+    public static let shared = DevDockImageCache()
+
+    private enum CacheEntry<Value> {
+        case missing
+        case value(Value)
+    }
+
+    private var iconCache: [String: CacheEntry<NSImage>] = [:]
+    private var compactIconCache: [String: CacheEntry<NSImage>] = [:]
+    private var ideIconCache: [String: CacheEntry<NSImage>] = [:]
+    private var accentColorCache: [String: CacheEntry<Color>] = [:]
+
+    private init() {}
+
+    public func iconImage(for path: String) -> NSImage? {
+        guard path.hasPrefix("/") else { return nil }
+        if let entry = iconCache[path] {
+            switch entry {
+            case .missing: return nil
+            case .value(let image): return image
+            }
+        }
+        let resolved: NSImage?
+        if path.hasSuffix(".app") {
+            resolved = NSWorkspace.shared.icon(forFile: path)
+        } else {
+            resolved = NSImage(contentsOfFile: path)
+        }
+        if let resolved {
+            iconCache[path] = .value(resolved)
+        } else {
+            iconCache[path] = .missing
+        }
+        return resolved
+    }
+
+    public func compactIcon(for path: String, size: CGFloat) -> NSImage? {
+        guard path.hasPrefix("/") else { return nil }
+        let key = "\(path)#\(Int(size))"
+        if let entry = compactIconCache[key] {
+            switch entry {
+            case .missing: return nil
+            case .value(let image): return image
+            }
+        }
+        guard let rawImage = iconImage(for: path) else {
+            compactIconCache[key] = .missing
+            return nil
+        }
+        let resized = Self.resizedRoundedImage(from: rawImage, size: size)
+        compactIconCache[key] = .value(resized)
+        return resized
+    }
+
+    public func ideIcon(for ide: IDEConfiguration) -> NSImage? {
+        let key = "\(ide.id)|\(ide.iconName)|\(ide.applicationPath ?? "")|\(ide.bundleIdentifier ?? "")"
+        if let entry = ideIconCache[key] {
+            switch entry {
+            case .missing: return nil
+            case .value(let image): return image
+            }
+        }
+        var resolved: NSImage?
+        if ide.iconName.hasPrefix("/") {
+            resolved = iconImage(for: ide.iconName)
+        }
+        if resolved == nil,
+           let appPath = ide.applicationPath,
+           !appPath.isEmpty,
+           FileManager.default.fileExists(atPath: appPath) {
+            resolved = NSWorkspace.shared.icon(forFile: appPath)
+        }
+        if resolved == nil,
+           let bundleId = ide.bundleIdentifier,
+           !bundleId.isEmpty,
+           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
+            resolved = NSWorkspace.shared.icon(forFile: url.path)
+        }
+        if let resolved {
+            ideIconCache[key] = .value(resolved)
+        } else {
+            ideIconCache[key] = .missing
+        }
+        return resolved
+    }
+
+    public func dominantAccentColor(for path: String) -> Color? {
+        guard path.hasPrefix("/") else { return nil }
+        if let entry = accentColorCache[path] {
+            switch entry {
+            case .missing: return nil
+            case .value(let color): return color
+            }
+        }
+        let resolved = iconImage(for: path)?.dominantAccentColor()
+        if let resolved {
+            accentColorCache[path] = .value(resolved)
+        } else {
+            accentColorCache[path] = .missing
+        }
+        return resolved
+    }
+
+    private static func resizedRoundedImage(from source: NSImage, size: CGFloat) -> NSImage {
+        let targetSize = NSSize(width: size, height: size)
+        return NSImage(size: targetSize, flipped: false) { rect in
+            let radius = size * 0.25
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+
+            let srcSize = source.size
+            guard srcSize.width > 0, srcSize.height > 0 else { return false }
+            let scale = max(rect.width / srcSize.width, rect.height / srcSize.height)
+            let drawWidth = srcSize.width * scale
+            let drawHeight = srcSize.height * scale
+            let drawRect = NSRect(
+                x: (rect.width - drawWidth) / 2,
+                y: (rect.height - drawHeight) / 2,
+                width: drawWidth,
+                height: drawHeight
+            )
+            source.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1.0)
+            return true
+        }
+    }
+}
+
 public struct IconBadge: View {
     public let systemImage: String
     public let color: Color
@@ -421,12 +629,9 @@ public struct IconBadge: View {
         self.size = size
     }
 
+    @MainActor
     private var customImage: NSImage? {
-        guard systemImage.hasPrefix("/") else { return nil }
-        if systemImage.hasSuffix(".app") {
-            return NSWorkspace.shared.icon(forFile: systemImage)
-        }
-        return NSImage(contentsOfFile: systemImage)
+        DevDockImageCache.shared.iconImage(for: systemImage)
     }
 
     public var body: some View {
@@ -470,38 +675,9 @@ public struct CompactIconView: View {
         self.size = size
     }
 
+    @MainActor
     private var customImage: NSImage? {
-        guard icon.hasPrefix("/") else { return nil }
-        let rawImage: NSImage?
-        if icon.hasSuffix(".app") {
-            rawImage = NSWorkspace.shared.icon(forFile: icon)
-        } else {
-            rawImage = NSImage(contentsOfFile: icon)
-        }
-        guard let rawImage else { return nil }
-        return Self.resizedRoundedImage(from: rawImage, size: size)
-    }
-
-    private static func resizedRoundedImage(from source: NSImage, size: CGFloat) -> NSImage {
-        let targetSize = NSSize(width: size, height: size)
-        return NSImage(size: targetSize, flipped: false) { rect in
-            let radius = size * 0.25
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
-
-            let srcSize = source.size
-            guard srcSize.width > 0, srcSize.height > 0 else { return false }
-            let scale = max(rect.width / srcSize.width, rect.height / srcSize.height)
-            let drawWidth = srcSize.width * scale
-            let drawHeight = srcSize.height * scale
-            let drawRect = NSRect(
-                x: (rect.width - drawWidth) / 2,
-                y: (rect.height - drawHeight) / 2,
-                width: drawWidth,
-                height: drawHeight
-            )
-            source.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1.0)
-            return true
-        }
+        DevDockImageCache.shared.compactIcon(for: icon, size: size)
     }
 
     public var body: some View {
@@ -529,20 +705,9 @@ public struct IDEIconView: View {
         self.size = size
     }
 
+    @MainActor
     private var resolvedImage: NSImage? {
-        if ide.iconName.hasPrefix("/") {
-            if let img = NSImage(contentsOfFile: ide.iconName) {
-                return img
-            }
-        }
-        if let appPath = ide.applicationPath, !appPath.isEmpty, FileManager.default.fileExists(atPath: appPath) {
-            return NSWorkspace.shared.icon(forFile: appPath)
-        }
-        if let bundleId = ide.bundleIdentifier, !bundleId.isEmpty,
-           let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
-            return NSWorkspace.shared.icon(forFile: url.path)
-        }
-        return nil
+        DevDockImageCache.shared.ideIcon(for: ide)
     }
 
     public var body: some View {
@@ -802,10 +967,76 @@ public extension View {
     }
 }
 
-public extension Date {
-    var relativeFormatted: String {
+private final class RelativeFormatterBox: @unchecked Sendable {
+    static let shared = RelativeFormatterBox()
+
+    private let lock = NSLock()
+    private let formatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: self, relativeTo: Date())
+        return formatter
+    }()
+
+    func string(for date: Date, relativeTo referenceDate: Date = Date()) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        return formatter.localizedString(for: date, relativeTo: referenceDate)
+    }
+}
+
+public extension Date {
+    var relativeFormatted: String {
+        RelativeFormatterBox.shared.string(for: self)
+    }
+}
+
+public struct DevDockFlowLayout: Layout {
+    public var spacing: CGFloat
+
+    public init(spacing: CGFloat = 6) {
+        self.spacing = spacing
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxUsedWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > 0 && currentX + size.width > maxWidth {
+                currentX = 0
+                currentY += rowHeight + spacing
+                rowHeight = 0
+            }
+            maxUsedWidth = max(maxUsedWidth, currentX + size.width)
+            currentX += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+
+        return CGSize(width: maxUsedWidth, height: currentY + rowHeight)
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var currentX = bounds.minX
+        var currentY = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > bounds.minX && currentX + size.width > bounds.maxX {
+                currentX = bounds.minX
+                currentY += rowHeight + spacing
+                rowHeight = 0
+            }
+            subview.place(
+                at: CGPoint(x: currentX, y: currentY),
+                proposal: ProposedViewSize(width: size.width, height: size.height)
+            )
+            currentX += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }

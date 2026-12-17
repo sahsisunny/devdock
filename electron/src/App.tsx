@@ -1,14 +1,17 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Activity,
   ArrowLeft,
   Box,
   Briefcase,
   Building2,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Cloud,
   Code2,
+  Copy,
   Cpu,
   Download,
   ExternalLink,
@@ -19,8 +22,6 @@ import {
   Folder,
   FolderOpen,
   GitBranch,
-  GitCommitHorizontal,
-  GitPullRequest,
   Globe,
   GraduationCap,
   Hammer,
@@ -47,33 +48,37 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Star,
   Tag,
   Terminal,
   Trash2,
   Upload,
   User,
+  X,
   Zap
 } from "lucide-react";
 import appCopy from "../../Resources/app-copy.json";
+import { ProjectNotesTab } from "./components/ProjectNotesTab";
 import type {
   AppearanceMode,
   ConnectedAccount,
   DeploymentEnvironment,
   DevDockData,
-  GitHubCommitItem,
-  GitHubIssueItem,
-  GitHubPullRequestItem,
+  GitHubWorkflowRunItem,
   GitStatusSummary,
   LocalGitUser,
   ParsedCodeWorkspace,
   Project,
   ProjectCategory,
   ProjectLink,
+  ProjectNote,
   ProjectRepository,
   ProjectStatusItem,
+  SuggestedDeploymentItem,
+  WidgetConfiguration,
+  WidgetSectionKind,
   Workspace
 } from "./types";
 
@@ -162,6 +167,8 @@ export default function App() {
   const [editingIDE, setEditingIDE] = useState<DevDockData["ides"][number] | null>(null);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastHovered, setToastHovered] = useState(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     window.devdock.loadData().then(async (loaded) => {
@@ -172,7 +179,34 @@ export default function App() {
       setData(merged);
       document.documentElement.setAttribute("data-theme", merged.appearanceMode);
     });
+
+    const unsubOpenProject = window.devdock.onTrayOpenProject((projectId) => {
+      setSelectedProjectId(projectId);
+    });
+    const unsubOpenSettings = window.devdock.onTrayOpenSettings(() => {
+      setSelectedProjectId(null);
+      setNav({ kind: "settings" });
+    });
+    const unsubTrayData = window.devdock.onDataUpdatedFromTray((updated) => {
+      setData(updated);
+    });
+    return () => {
+      unsubOpenProject();
+      unsubOpenSettings();
+      unsubTrayData();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!toast || toastHovered) return;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 3500);
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, [toast, toastHovered]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -198,8 +232,8 @@ export default function App() {
   };
 
   const notify = (msg: string) => {
+    setToastHovered(false);
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
   };
 
   const filteredProjects = useMemo(() => {
@@ -275,7 +309,13 @@ export default function App() {
       return;
     }
     const nextProjects = data.projects.map((p) =>
-      p.id === project.id ? { ...p, lastOpenedAt: new Date().toISOString() } : p
+      p.id === project.id
+        ? {
+            ...p,
+            openCount: (p.openCount ?? 0) + 1,
+            lastOpenedAt: new Date().toISOString()
+          }
+        : p
     );
     await persist({ ...data, projects: nextProjects });
   };
@@ -610,7 +650,9 @@ export default function App() {
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <span style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                                  {project.lastOpenedAt
+                                  {(project.openCount ?? 0) > 0
+                                    ? `${project.openCount}× • ${project.lastOpenedAt ? relativeTime(project.lastOpenedAt) : "opened"}`
+                                    : project.lastOpenedAt
                                     ? `Opened ${relativeTime(project.lastOpenedAt)}`
                                     : "Never opened"}
                                 </span>
@@ -890,21 +932,42 @@ export default function App() {
 
       {toast && (
         <div
+          onMouseEnter={() => setToastHovered(true)}
+          onMouseLeave={() => setToastHovered(false)}
           style={{
             position: "fixed",
-            bottom: 20,
-            left: "50%",
-            transform: "translateX(-50%)",
+            top: 58,
+            right: 20,
+            maxWidth: 360,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
             background: "var(--bg-card)",
             border: "1px solid var(--border-color)",
-            padding: "10px 16px",
-            borderRadius: 10,
+            padding: "10px 14px",
+            borderRadius: 12,
             fontSize: 13,
-            boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
-            zIndex: 200
+            boxShadow: "0 12px 32px rgba(0,0,0,0.22)",
+            zIndex: 250
           }}
         >
-          {toast}
+          <CheckCircle2 size={15} color="#10b981" style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1, lineHeight: 1.35 }}>{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            style={{
+              border: "none",
+              background: "transparent",
+              color: "var(--text-secondary)",
+              cursor: "pointer",
+              padding: 2,
+              display: "inline-flex"
+            }}
+            title="Dismiss"
+          >
+            <X size={13} />
+          </button>
         </div>
       )}
     </div>
@@ -913,10 +976,7 @@ export default function App() {
 
 const COMMAND_CENTER_TABS = [
   { id: "Overview", label: "Overview", icon: LayoutGrid },
-  { id: "Repositories", label: "Repositories", icon: Code2 },
-  { id: "Pull Requests", label: "Pull Requests", icon: GitPullRequest },
-  { id: "Issues", label: "Issues", icon: Info },
-  { id: "Commits", label: "Commits", icon: GitCommitHorizontal },
+  { id: "Notes", label: "Notes", icon: FileText },
   { id: "Deployments", label: "Deployments", icon: Cloud },
   { id: "Links & Resources", label: "Links & Resources", icon: Link2 },
   { id: "Settings", label: "Settings", icon: Settings }
@@ -956,20 +1016,18 @@ function ProjectCommandCenter({
 }) {
   const [selectedTab, setSelectedTab] = useState<CommandCenterTabId>("Overview");
   const [git, setGit] = useState<GitStatusSummary | null>(null);
-  const [prs, setPrs] = useState<GitHubPullRequestItem[]>([]);
-  const [issues, setIssues] = useState<GitHubIssueItem[]>([]);
-  const [commits, setCommits] = useState<GitHubCommitItem[]>([]);
+  const [workflowRuns, setWorkflowRuns] = useState<GitHubWorkflowRunItem[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [suggestedDeployments, setSuggestedDeployments] = useState<SuggestedDeploymentItem[]>([]);
 
-  const [showTabPicker, setShowTabPicker] = useState(false);
   const [showConnectRepo, setShowConnectRepo] = useState(false);
-  const [editingDeployment, setEditingDeployment] = useState<DeploymentEnvironment | "new" | null>(null);
+  const [editingDeployment, setEditingDeployment] = useState<
+    DeploymentEnvironment | { prefill: SuggestedDeploymentItem } | "new" | null
+  >(null);
   const [editingLink, setEditingLink] = useState<ProjectLink | "new" | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  const [prFilter, setPrFilter] = useState<"open" | "closed" | "all">("open");
-  const [issueFilter, setIssueFilter] = useState<"open" | "closed" | "all">("open");
   const [deployFilter, setDeployFilter] = useState("All");
   const [quickLinkTitle, setQuickLinkTitle] = useState("");
   const [quickLinkURL, setQuickLinkURL] = useState("");
@@ -986,7 +1044,6 @@ function ProjectCommandCenter({
   const [draftIdeId, setDraftIdeId] = useState(project.ideId || "");
   const [draftGitHubAccountId, setDraftGitHubAccountId] = useState(project.gitHubAccountId || "");
   const [draftTagsText, setDraftTagsText] = useState(project.tags.join(", "));
-  const [draftNotes, setDraftNotes] = useState(project.notes || "");
 
   const workspace = data.workspaces.find((w) => w.id === project.workspaceId);
   const category = data.categories.find((c) => c.id === project.categoryId);
@@ -1016,7 +1073,6 @@ function ProjectCommandCenter({
     setDraftIdeId(project.ideId || "");
     setDraftGitHubAccountId(project.gitHubAccountId || "");
     setDraftTagsText(project.tags.join(", "));
-    setDraftNotes(project.notes || "");
     if (project.directory) {
       void window.devdock.inspectGit(project.directory).then(setGit);
     } else {
@@ -1025,9 +1081,20 @@ function ProjectCommandCenter({
   }, [project.id, project.directory]);
 
   useEffect(() => {
+    void window.devdock
+      .suggestDeployments(
+        project.directory || "",
+        project.name,
+        category?.name || "",
+        project.repositories.map((r) => r.repositoryUrl),
+        project.deployments.map((d) => d.url)
+      )
+      .then(setSuggestedDeployments);
+  }, [project.id, project.directory, project.name, category?.name, project.repositories, project.deployments]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setShowTabPicker(false);
         setShowConnectRepo(false);
         setEditingDeployment(null);
         setEditingLink(null);
@@ -1043,13 +1110,11 @@ function ProjectCommandCenter({
     if (!target) return;
     setIsSyncing(true);
     setSyncError(null);
-    const res = await window.devdock.fetchGitHubRepoData(target);
+    const res = await window.devdock.fetchGitHubWorkflowRuns(target);
     if (res.error) {
       setSyncError(res.error);
     } else {
-      setPrs(res.prs);
-      setIssues(res.issues);
-      setCommits(res.commits);
+      setWorkflowRuns(res.runs);
     }
     setIsSyncing(false);
   };
@@ -1058,43 +1123,16 @@ function ProjectCommandCenter({
     if (primaryRepo?.fullName) {
       void syncPrimaryRepo(primaryRepo.fullName);
     } else {
-      setPrs([]);
-      setIssues([]);
-      setCommits([]);
+      setWorkflowRuns([]);
     }
   }, [primaryRepo?.fullName]);
 
-  const displayedTabs = COMMAND_CENTER_TABS.filter((t) => {
-    if (t.id === "Overview" || t.id === "Settings") return true;
-    if (!project.visibleTabs) return true;
-    return project.visibleTabs.includes(t.id);
-  });
-
-  const toggleTabVisibility = async (tabId: CommandCenterTabId) => {
-    if (tabId === "Overview" || tabId === "Settings") return;
-    const current = project.visibleTabs ?? COMMAND_CENTER_TABS.map((t) => t.id);
-    const next = current.includes(tabId)
-      ? current.filter((x) => x !== tabId)
-      : [...current, tabId];
-    if (selectedTab === tabId && !next.includes(tabId)) {
-      setSelectedTab("Overview");
-    }
-    await updateCurrentProject((p) => ({ ...p, visibleTabs: next }));
-  };
-
   const accentColor = workspace?.colorHex || "#0a84ff";
   const statusColor = status?.colorHex || "#10B981";
+  const projectNotesList: ProjectNote[] = project.projectNotes || [];
 
   const tabBadge = (tabId: CommandCenterTabId): number | null => {
-    if (tabId === "Repositories" && project.repositories.length > 0) return project.repositories.length;
-    if (tabId === "Pull Requests") {
-      const open = prs.filter((p) => p.state === "open").length;
-      return open > 0 ? open : null;
-    }
-    if (tabId === "Issues") {
-      const open = issues.filter((i) => i.state === "open").length;
-      return open > 0 ? open : null;
-    }
+    if (tabId === "Notes" && projectNotesList.length > 0) return projectNotesList.length;
     if (tabId === "Deployments" && project.deployments.length > 0) return project.deployments.length;
     if (tabId === "Links & Resources" && project.links.length > 0) return project.links.length;
     return null;
@@ -1239,7 +1277,7 @@ function ProjectCommandCenter({
         }}
       >
         <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>
-          {displayedTabs.map((tab) => {
+          {COMMAND_CENTER_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = selectedTab === tab.id;
             const badge = tabBadge(tab.id);
@@ -1281,56 +1319,6 @@ function ProjectCommandCenter({
               </button>
             );
           })}
-        </div>
-
-        <div style={{ position: "relative" }}>
-          <button className="btn btn-compact" onClick={() => setShowTabPicker((v) => !v)}>
-            <SlidersHorizontal size={12} />
-            <span>Tabs</span>
-          </button>
-          {showTabPicker && (
-            <div
-              className="card"
-              style={{
-                position: "absolute",
-                right: 0,
-                top: 34,
-                width: 260,
-                zIndex: 50,
-                boxShadow: "0 12px 30px rgba(0,0,0,0.25)"
-              }}
-            >
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
-                Visible Tabs for {project.name}
-              </div>
-              {COMMAND_CENTER_TABS.filter((t) => t.id !== "Overview" && t.id !== "Settings").map((t) => {
-                const checked = !project.visibleTabs || project.visibleTabs.includes(t.id);
-                return (
-                  <label
-                    key={t.id}
-                    style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0", fontSize: 12.5, cursor: "pointer" }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => void toggleTabVisibility(t.id)}
-                    />
-                    <span>{t.label}</span>
-                  </label>
-                );
-              })}
-              <div className="divider" />
-              <div className="row-between">
-                <span style={{ fontSize: 10.5, color: "var(--text-secondary)" }}>Overview & Settings stay visible.</span>
-                <button
-                  className="btn btn-compact"
-                  onClick={() => void updateCurrentProject((p) => ({ ...p, visibleTabs: undefined }))}
-                >
-                  Show All
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
@@ -1393,21 +1381,45 @@ function ProjectCommandCenter({
                 <div className="row-between" style={{ marginBottom: 10 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <Code2 size={14} color="#6366f1" />
-                    <strong>Primary Repository</strong>
+                    <strong>GitHub Repository</strong>
                   </div>
-                  <button
-                    style={{ border: "none", background: "transparent", color: "var(--accent)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
-                    onClick={() => setSelectedTab("Repositories")}
-                  >
-                    Manage
-                  </button>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    {primaryRepo && (
+                      <button
+                        className="btn btn-compact"
+                        onClick={() =>
+                          void updateCurrentProject((p) => ({
+                            ...p,
+                            repositories: p.repositories.filter((r) => r.id !== primaryRepo.id)
+                          }))
+                        }
+                      >
+                        Disconnect
+                      </button>
+                    )}
+                    <button
+                      style={{ border: "none", background: "transparent", color: "var(--accent)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                      onClick={() => setShowConnectRepo(true)}
+                    >
+                      {primaryRepo ? "Add Repo" : "Connect"}
+                    </button>
+                  </div>
                 </div>
                 {primaryRepo ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>{primaryRepo.fullName}</div>
+                    <div className="row-between">
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>{primaryRepo.fullName}</div>
+                      <button
+                        className="btn btn-compact"
+                        onClick={() => void window.devdock.openExternal(primaryRepo.repositoryUrl)}
+                      >
+                        <ExternalLink size={12} />
+                      </button>
+                    </div>
                     <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                      {prs.filter((p) => p.state === "open").length} open PRs •{" "}
-                      {issues.filter((i) => i.state === "open").length} open issues
+                      {workflowRuns.length > 0
+                        ? `Latest CI: ${workflowRuns[0].name} (${workflowRuns[0].conclusion || workflowRuns[0].status})`
+                        : "Connected for GitHub Actions & Releases"}
                     </div>
                   </div>
                 ) : (
@@ -1492,263 +1504,29 @@ function ProjectCommandCenter({
                 )}
               </div>
             </div>
-
-            {/* Project Notes Card */}
-            <div className="card">
-              <div className="row-between" style={{ marginBottom: 10 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <FileText size={14} color="#a855f7" />
-                  <strong>Project Notes</strong>
-                </div>
-                <button
-                  className="btn btn-compact"
-                  disabled={draftNotes === (project.notes || "")}
-                  onClick={() => void updateCurrentProject((p) => ({ ...p, notes: draftNotes }))}
-                >
-                  Save Notes
-                </button>
-              </div>
-              <textarea
-                className="input"
-                rows={4}
-                placeholder="Write project notes, setup steps, or reminders..."
-                value={draftNotes}
-                onChange={(e) => setDraftNotes(e.target.value)}
-                style={{ resize: "vertical" }}
-              />
-            </div>
           </>
         )}
 
-        {selectedTab === "Repositories" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <div className="row-between">
-              <h3 style={{ margin: 0 }}>Connected Repositories</h3>
-              <div style={{ display: "flex", gap: 8 }}>
-                {primaryRepo && (
-                  <button className="btn" disabled={isSyncing} onClick={() => void syncPrimaryRepo()}>
-                    <RefreshCw size={13} />
-                    <span>{isSyncing ? "Syncing…" : "Refresh GitHub"}</span>
-                  </button>
-                )}
-                <button className="btn btn-primary" onClick={() => setShowConnectRepo(true)}>
-                  <Plus size={13} />
-                  <span>Connect Repository</span>
-                </button>
-              </div>
-            </div>
-            {syncError && <div style={{ color: "#f97316", fontSize: 12.5 }}>{syncError}</div>}
-            {project.repositories.length === 0 ? (
-              <div className="card" style={{ textAlign: "center", padding: 36 }}>
-                <p style={{ margin: "0 0 12px", color: "var(--text-secondary)" }}>
-                  Connect a GitHub repository (owner/repo) to view Pull Requests, Issues, and Commits.
-                </p>
-                <button className="btn btn-primary" onClick={() => setShowConnectRepo(true)}>
-                  Connect Repository
-                </button>
-              </div>
-            ) : (
-              project.repositories.map((repo) => (
-                <div key={repo.id} className="card">
-                  <div className="row-between">
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 14.5 }}>{repo.fullName}</div>
-                      <div style={{ fontSize: 12, fontFamily: "monospace", color: "var(--text-secondary)" }}>
-                        {repo.repositoryUrl}
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button
-                        className="btn btn-compact"
-                        onClick={() => void window.devdock.openExternal(repo.repositoryUrl)}
-                      >
-                        Open on GitHub
-                      </button>
-                      <button
-                        className="btn btn-compact"
-                        onClick={() =>
-                          void updateCurrentProject((p) => ({
-                            ...p,
-                            repositories: p.repositories.filter((r) => r.id !== repo.id)
-                          }))
-                        }
-                      >
-                        Disconnect
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {selectedTab === "Pull Requests" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div className="row-between">
-              <div className="segmented">
-                {(["open", "closed", "all"] as const).map((st) => (
-                  <button
-                    key={st}
-                    className={`segmented-item ${prFilter === st ? "active" : ""}`}
-                    onClick={() => setPrFilter(st)}
-                  >
-                    {st.charAt(0).toUpperCase() + st.slice(1)}
-                  </button>
-                ))}
-              </div>
-              {primaryRepo && (
-                <button className="btn btn-compact" disabled={isSyncing} onClick={() => void syncPrimaryRepo()}>
-                  <RefreshCw size={12} /> Refresh
-                </button>
-              )}
-            </div>
-            {!primaryRepo ? (
-              <div className="card" style={{ padding: 28, textAlign: "center" }}>
-                Connect a GitHub repository first to view pull requests.
-              </div>
-            ) : prs.filter((p) => prFilter === "all" || p.state === prFilter).length === 0 ? (
-              <div className="card" style={{ padding: 28, textAlign: "center", color: "var(--text-secondary)" }}>
-                No {prFilter} pull requests found.
-              </div>
-            ) : (
-              prs
-                .filter((p) => prFilter === "all" || p.state === prFilter)
-                .map((pr) => (
-                  <div
-                    key={pr.number}
-                    className="card"
-                    style={{ cursor: "pointer" }}
-                    onClick={() => void window.devdock.openExternal(pr.html_url)}
-                  >
-                    <div className="row-between">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                          #{pr.number} {pr.title}
-                        </div>
-                        <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
-                          by @{pr.user.login} • {relativeTime(pr.updated_at)}
-                        </div>
-                      </div>
-                      <span
-                        className="status-pill"
-                        style={{
-                          background: pr.state === "open" ? "#10b98120" : "#6b728020",
-                          color: pr.state === "open" ? "#10b981" : "#6b7280"
-                        }}
-                      >
-                        {pr.state}
-                      </span>
-                    </div>
-                  </div>
-                ))
-            )}
-          </div>
-        )}
-
-        {selectedTab === "Issues" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div className="row-between">
-              <div className="segmented">
-                {(["open", "closed", "all"] as const).map((st) => (
-                  <button
-                    key={st}
-                    className={`segmented-item ${issueFilter === st ? "active" : ""}`}
-                    onClick={() => setIssueFilter(st)}
-                  >
-                    {st.charAt(0).toUpperCase() + st.slice(1)}
-                  </button>
-                ))}
-              </div>
-              {primaryRepo && (
-                <button className="btn btn-compact" disabled={isSyncing} onClick={() => void syncPrimaryRepo()}>
-                  <RefreshCw size={12} /> Refresh
-                </button>
-              )}
-            </div>
-            {!primaryRepo ? (
-              <div className="card" style={{ padding: 28, textAlign: "center" }}>
-                Connect a GitHub repository first to view issues.
-              </div>
-            ) : issues.filter((i) => issueFilter === "all" || i.state === issueFilter).length === 0 ? (
-              <div className="card" style={{ padding: 28, textAlign: "center", color: "var(--text-secondary)" }}>
-                No {issueFilter} issues found.
-              </div>
-            ) : (
-              issues
-                .filter((i) => issueFilter === "all" || i.state === issueFilter)
-                .map((issue) => (
-                  <div
-                    key={issue.number}
-                    className="card"
-                    style={{ cursor: "pointer" }}
-                    onClick={() => void window.devdock.openExternal(issue.html_url)}
-                  >
-                    <div className="row-between">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                          #{issue.number} {issue.title}
-                        </div>
-                        <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
-                          by @{issue.user.login} • {relativeTime(issue.updated_at)}
-                        </div>
-                      </div>
-                      <span
-                        className="status-pill"
-                        style={{
-                          background: issue.state === "open" ? "#10b98120" : "#6b728020",
-                          color: issue.state === "open" ? "#10b981" : "#6b7280"
-                        }}
-                      >
-                        {issue.state}
-                      </span>
-                    </div>
-                  </div>
-                ))
-            )}
-          </div>
-        )}
-
-        {selectedTab === "Commits" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {!primaryRepo ? (
-              <div className="card" style={{ padding: 28, textAlign: "center" }}>
-                Connect a GitHub repository first to view commits.
-              </div>
-            ) : commits.length === 0 ? (
-              <div className="card" style={{ padding: 28, textAlign: "center", color: "var(--text-secondary)" }}>
-                No commits fetched yet.
-              </div>
-            ) : (
-              commits.map((c) => (
-                <div
-                  key={c.sha}
-                  className="card"
-                  style={{ cursor: "pointer" }}
-                  onClick={() => void window.devdock.openExternal(c.html_url)}
-                >
-                  <div className="row-between">
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>{c.commit.message.split("\n")[0]}</div>
-                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
-                        {c.commit.author.name} • {relativeTime(c.commit.author.date)}
-                      </div>
-                    </div>
-                    <span style={{ fontFamily: "monospace", fontSize: 11.5, color: "var(--text-secondary)" }}>
-                      {c.sha.slice(0, 7)}
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+        {selectedTab === "Notes" && (
+          <ProjectNotesTab
+            projectId={project.id}
+            notes={projectNotesList}
+            onChangeNotes={async (nextNotes) => {
+              await updateCurrentProject((p) => ({
+                ...p,
+                projectNotes: nextNotes,
+                notes: nextNotes[0]?.content ?? ""
+              }));
+            }}
+            notify={notify}
+          />
         )}
 
         {selectedTab === "Deployments" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <div className="row-between">
-              <div style={{ display: "flex", gap: 8 }}>
-                {["All", "Production", "Staging", "Preview", "Development"].map((env) => (
+            <div className="row-between" style={{ flexWrap: "wrap", gap: 8 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {["All", "Production", "Staging", "Preview", "Distribution", "CI/CD", "Play Store", "App Store"].map((env) => (
                   <button
                     key={env}
                     className={`filter-chip ${deployFilter === env ? "selected" : ""}`}
@@ -1759,12 +1537,145 @@ function ProjectCommandCenter({
                 ))}
               </div>
               <button className="btn btn-primary" onClick={() => setEditingDeployment("new")}>
-                <Plus size={13} /> Add Environment
+                <Plus size={13} /> Add Deployment / URL
               </button>
             </div>
+
+            {/* Smart Project-Aware Suggestions */}
+            {suggestedDeployments.length > 0 && (
+              <div className="card">
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                  <Sparkles size={14} color="#a855f7" />
+                  <strong style={{ fontSize: 13.5, color: "#a855f7" }}>Suggested Deployments & Store Links</strong>
+                </div>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  {suggestedDeployments.map((sug) => (
+                    <button
+                      key={`${sug.name}-${sug.url}`}
+                      className="btn"
+                      style={{
+                        height: "auto",
+                        padding: "8px 12px",
+                        alignItems: "center",
+                        textAlign: "left"
+                      }}
+                      onClick={() => {
+                        if (sug.needsUserURL) {
+                          setEditingDeployment({ prefill: sug });
+                        } else {
+                          const dep: DeploymentEnvironment = {
+                            id: `dep-${Date.now()}`,
+                            name: sug.name,
+                            environmentType: sug.environmentType,
+                            provider: sug.provider,
+                            url: sug.url,
+                            status: "Healthy"
+                          };
+                          void updateCurrentProject((p) => ({
+                            ...p,
+                            deployments: [...p.deployments, dep]
+                          }));
+                          notify(`Added ${sug.name}.`);
+                        }
+                      }}
+                    >
+                      <Plus size={13} color="var(--accent)" />
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 12.5 }}>{sug.name}</div>
+                        <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>{sug.reason}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* GitHub Actions Card */}
+            <div className="card">
+              <div className="row-between" style={{ marginBottom: 10 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Activity size={14} color="#3b82f6" />
+                  <strong>GitHub Actions</strong>
+                  {primaryRepo && (
+                    <span style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                      ({primaryRepo.fullName})
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  {primaryRepo ? (
+                    <>
+                      <button
+                        className="btn btn-compact"
+                        disabled={isSyncing}
+                        onClick={() => void syncPrimaryRepo()}
+                      >
+                        <RefreshCw size={11} />
+                        <span>{isSyncing ? "Refreshing…" : "Refresh"}</span>
+                      </button>
+                      <button
+                        className="btn btn-compact"
+                        onClick={() => void window.devdock.openExternal(`${primaryRepo.repositoryUrl}/actions`)}
+                      >
+                        <ExternalLink size={11} />
+                        <span>Open Actions</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button className="btn btn-compact" onClick={() => setShowConnectRepo(true)}>
+                      Connect GitHub Repo
+                    </button>
+                  )}
+                </div>
+              </div>
+              {syncError && <div style={{ color: "#f97316", fontSize: 12, marginBottom: 8 }}>{syncError}</div>}
+              {!primaryRepo ? (
+                <div style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+                  Connect a GitHub repository to view live workflow runs here.
+                </div>
+              ) : workflowRuns.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+                  No recent workflow runs found.
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {workflowRuns.slice(0, 6).map((run) => {
+                    const ok = run.conclusion === "success";
+                    const fail = run.conclusion === "failure" || run.conclusion === "cancelled";
+                    const color = ok ? "#10b981" : fail ? "#ef4444" : "#f59e0b";
+                    return (
+                      <div
+                        key={run.id}
+                        className="row-between"
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          background: "var(--bg-hover)",
+                          cursor: "pointer"
+                        }}
+                        onClick={() => void window.devdock.openExternal(run.html_url)}
+                      >
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>
+                            {run.display_title || run.name}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                            {run.name} {run.head_branch ? `• ${run.head_branch}` : ""} • {relativeTime(run.updated_at)}
+                          </div>
+                        </div>
+                        <span className="status-pill" style={{ background: `${color}20`, color }}>
+                          {run.conclusion || run.status}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {project.deployments.length === 0 ? (
-              <div className="card" style={{ textAlign: "center", padding: 36, color: "var(--text-secondary)" }}>
-                No deployment environments yet.
+              <div className="card" style={{ textAlign: "center", padding: 30, color: "var(--text-secondary)" }}>
+                No deployment environments or store links added yet. Use a suggestion above or click Add Deployment / URL.
               </div>
             ) : (
               project.deployments
@@ -2101,8 +2012,29 @@ function ProjectCommandCenter({
                   </FormRow>
                   <div className="divider" style={{ margin: "4px 0" }} />
                   <FormRow label="Local Directory">
-                    <span style={{ fontFamily: "monospace", fontSize: 12.5 }}>
-                      {project.directory || "Not configured"}
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{ fontFamily: "monospace", fontSize: 12.5 }}>
+                        {project.directory || "Not configured"}
+                      </span>
+                      {project.directory && (
+                        <button
+                          className="btn btn-compact"
+                          title="Copy Path"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(project.directory);
+                            notify("Copied directory path.");
+                          }}
+                        >
+                          <Copy size={11} />
+                        </button>
+                      )}
+                    </div>
+                  </FormRow>
+                  <div className="divider" style={{ margin: "4px 0" }} />
+                  <FormRow label="Activity & Usage">
+                    <span style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+                      Opened {project.openCount ?? 0} {(project.openCount ?? 0) === 1 ? "time" : "times"} • Last Opened:{" "}
+                      {relativeTime(project.lastOpenedAt)} • Updated {relativeTime(project.updatedAt)}
                     </span>
                   </FormRow>
                   <div className="divider" style={{ margin: "4px 0" }} />
@@ -2173,7 +2105,8 @@ function ProjectCommandCenter({
 
       {editingDeployment && (
         <DeploymentEditorModal
-          existing={editingDeployment === "new" ? null : editingDeployment}
+          existing={editingDeployment === "new" || "prefill" in editingDeployment ? null : editingDeployment}
+          prefill={"prefill" in (typeof editingDeployment === "object" ? editingDeployment : {}) ? (editingDeployment as { prefill: SuggestedDeploymentItem }).prefill : null}
           onClose={() => setEditingDeployment(null)}
           onSave={async (dep) => {
             const exists = project.deployments.some((d) => d.id === dep.id);
@@ -2282,32 +2215,40 @@ function ConnectRepoModal({
 
 function DeploymentEditorModal({
   existing,
+  prefill,
   onClose,
   onSave
 }: {
   existing: DeploymentEnvironment | null;
+  prefill?: SuggestedDeploymentItem | null;
   onClose: () => void;
   onSave: (dep: DeploymentEnvironment) => Promise<void>;
 }) {
-  const [name, setName] = useState(existing?.name || "");
-  const [environmentType, setEnvironmentType] = useState(existing?.environmentType || "Production");
-  const [provider, setProvider] = useState(existing?.provider || "Vercel");
-  const [url, setUrl] = useState(existing?.url || "");
+  const [name, setName] = useState(existing?.name || prefill?.name || "");
+  const [environmentType, setEnvironmentType] = useState(
+    existing?.environmentType || prefill?.environmentType || "Production"
+  );
+  const [provider, setProvider] = useState(existing?.provider || prefill?.provider || "Vercel");
+  const [url, setUrl] = useState(existing?.url || prefill?.url || "");
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel" style={{ width: 480 }} onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ margin: "0 0 14px" }}>{existing ? "Edit Deployment" : "New Deployment"}</h3>
+        <h3 style={{ margin: "0 0 14px" }}>{existing ? "Edit Deployment" : "New Deployment / Store Link"}</h3>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <input className="input" placeholder="Name (e.g. Production Web)" value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="input" placeholder="Name (e.g. Production Web, Play Store)" value={name} onChange={(e) => setName(e.target.value)} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <select className="input" value={environmentType} onChange={(e) => setEnvironmentType(e.target.value)}>
               <option value="Production">Production</option>
               <option value="Staging">Staging</option>
               <option value="Preview">Preview</option>
               <option value="Development">Development</option>
+              <option value="Distribution">Distribution</option>
+              <option value="CI/CD">CI/CD</option>
+              <option value="Play Store">Play Store</option>
+              <option value="App Store">App Store</option>
             </select>
-            <input className="input" placeholder="Provider (Vercel, AWS...)" value={provider} onChange={(e) => setProvider(e.target.value)} />
+            <input className="input" placeholder="Provider (Vercel, Play Store, App Store...)" value={provider} onChange={(e) => setProvider(e.target.value)} />
           </div>
           <input className="input" placeholder="https://..." value={url} onChange={(e) => setUrl(e.target.value)} />
         </div>
@@ -2971,6 +2912,199 @@ function SettingsView({
           </div>
         </div>
       </div>
+
+      {/* 1b. System Tray Quick Launcher Widget */}
+      {(() => {
+        const wCfg: WidgetConfiguration = data.widgetConfig ?? {
+          showStatusBarWidget: true,
+          maxProjectsInStatusBar: 5,
+          statusBarSections: ["most_opened", "favorites", "pinned_notes"],
+          statusBarWorkspaceFilterId: null,
+          statusBarShowOpenCounts: true,
+          statusBarSelectedProjectIds: []
+        };
+        const updateWidget = (updater: (cfg: WidgetConfiguration) => WidgetConfiguration) => {
+          void onPersist({ ...data, widgetConfig: updater(wCfg) });
+        };
+        const sectionMeta: Array<{ id: WidgetSectionKind; label: string }> = [
+          { id: "most_opened", label: "Most Opened" },
+          { id: "favorites", label: "Favorites" },
+          { id: "recent", label: "Recently Opened" },
+          { id: "pinned_notes", label: "Pinned Notes" }
+        ];
+        const activeProjects = [...data.projects].sort((a, b) => a.name.localeCompare(b.name));
+        const chosenProjects = wCfg.statusBarSelectedProjectIds
+          .map((id) => data.projects.find((p) => p.id === id))
+          .filter((p): p is Project => Boolean(p));
+
+        return (
+          <div className="card" style={{ borderTop: "3px solid #3b82f6" }}>
+            <div className="row-between" style={{ marginBottom: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Laptop size={14} color="#3b82f6" />
+                <span style={{ fontSize: 16, fontWeight: 600 }}>System Tray Status Widget</span>
+              </div>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={wCfg.showStatusBarWidget}
+                  onChange={(e) => updateWidget((c) => ({ ...c, showStatusBarWidget: e.target.checked }))}
+                />
+                <span>Show in System Tray</span>
+              </label>
+            </div>
+            <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--text-secondary)" }}>
+              Quick-launch projects and copy pinned notes directly from the OS menu bar / system tray.
+            </p>
+            <div className="divider" />
+
+            <div style={{ opacity: wCfg.showStatusBarWidget ? 1 : 0.5, pointerEvents: wCfg.showStatusBarWidget ? "auto" : "none", display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 500, color: "var(--text-secondary)", marginBottom: 6 }}>
+                    Profile Filter
+                  </div>
+                  <select
+                    className="input"
+                    value={wCfg.statusBarWorkspaceFilterId || ""}
+                    onChange={(e) =>
+                      updateWidget((c) => ({ ...c, statusBarWorkspaceFilterId: e.target.value || null }))
+                    }
+                  >
+                    <option value="">All Profiles</option>
+                    {data.workspaces
+                      .filter((w) => !w.isArchived)
+                      .map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 500, color: "var(--text-secondary)", marginBottom: 6 }}>
+                    Items per Section
+                  </div>
+                  <select
+                    className="input"
+                    value={wCfg.maxProjectsInStatusBar}
+                    onChange={(e) =>
+                      updateWidget((c) => ({ ...c, maxProjectsInStatusBar: Number(e.target.value) || 5 }))
+                    }
+                  >
+                    {[3, 5, 8, 10].map((n) => (
+                      <option key={n} value={n}>
+                        {n} items
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={wCfg.statusBarShowOpenCounts}
+                  onChange={(e) => updateWidget((c) => ({ ...c, statusBarShowOpenCounts: e.target.checked }))}
+                />
+                <span>Show open count badges (e.g. 12×)</span>
+              </label>
+
+              <div>
+                <div className="row-between" style={{ marginBottom: 6 }}>
+                  <div>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>Selected Projects</div>
+                    <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>
+                      Pin specific projects to always show in the tray menu (optional).
+                    </div>
+                  </div>
+                  <select
+                    className="input"
+                    style={{ width: 200 }}
+                    value=""
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      if (!id) return;
+                      updateWidget((c) => ({
+                        ...c,
+                        statusBarSelectedProjectIds: c.statusBarSelectedProjectIds.includes(id)
+                          ? c.statusBarSelectedProjectIds
+                          : [...c.statusBarSelectedProjectIds, id]
+                      }));
+                    }}
+                  >
+                    <option value="">+ Add Project…</option>
+                    {activeProjects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {chosenProjects.length > 0 && (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                    {chosenProjects.map((p) => (
+                      <span
+                        key={p.id}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          fontSize: 11.5,
+                          padding: "3px 9px",
+                          borderRadius: 999,
+                          background: "rgba(10,132,255,0.14)",
+                          border: "1px solid rgba(10,132,255,0.3)"
+                        }}
+                      >
+                        <span>{p.name}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateWidget((c) => ({
+                              ...c,
+                              statusBarSelectedProjectIds: c.statusBarSelectedProjectIds.filter((id) => id !== p.id)
+                            }))
+                          }
+                          style={{ border: "none", background: "transparent", cursor: "pointer", padding: 0, display: "inline-flex", color: "inherit" }}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 6 }}>
+                  Sections to Display
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  {sectionMeta.map((sec) => {
+                    const checked = wCfg.statusBarSections.includes(sec.id);
+                    return (
+                      <label key={sec.id} style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, cursor: "pointer" }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? sectionMeta.map((s) => s.id).filter((id) => id === sec.id || wCfg.statusBarSections.includes(id))
+                              : wCfg.statusBarSections.filter((id) => id !== sec.id);
+                            updateWidget((c) => ({ ...c, statusBarSections: next }));
+                          }}
+                        />
+                        <span>{sec.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 2. Installed IDEs */}
       <div className="card">

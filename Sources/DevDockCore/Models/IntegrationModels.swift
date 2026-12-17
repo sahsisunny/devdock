@@ -312,6 +312,83 @@ public struct DeploymentEnvironment: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+public struct GitHubWorkflowRun: Identifiable, Codable, Hashable, Sendable {
+    public let id: Int
+    public let repositoryId: String
+    public let repositoryFullName: String
+    public let name: String
+    public let displayTitle: String
+    public let status: String
+    public let conclusion: String?
+    public let headBranch: String?
+    public let event: String
+    public let runNumber: Int
+    public let htmlUrl: String
+    public let createdAt: Date
+    public let updatedAt: Date
+
+    public init(
+        id: Int,
+        repositoryId: String,
+        repositoryFullName: String,
+        name: String,
+        displayTitle: String,
+        status: String,
+        conclusion: String?,
+        headBranch: String?,
+        event: String,
+        runNumber: Int,
+        htmlUrl: String,
+        createdAt: Date,
+        updatedAt: Date
+    ) {
+        self.id = id
+        self.repositoryId = repositoryId
+        self.repositoryFullName = repositoryFullName
+        self.name = name
+        self.displayTitle = displayTitle
+        self.status = status
+        self.conclusion = conclusion
+        self.headBranch = headBranch
+        self.event = event
+        self.runNumber = runNumber
+        self.htmlUrl = htmlUrl
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    public var displayState: String {
+        if status != "completed" {
+            return status.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+        return (conclusion ?? "completed").replacingOccurrences(of: "_", with: " ").capitalized
+    }
+
+    public var statusColorHex: String {
+        if status != "completed" {
+            return "#3B82F6"
+        }
+        switch conclusion {
+        case "success": return "#10B981"
+        case "failure", "timed_out", "action_required": return "#EF4444"
+        case "cancelled", "skipped", "neutral": return "#6B7280"
+        default: return "#F59E0B"
+        }
+    }
+
+    public var statusSystemImage: String {
+        if status != "completed" {
+            return "clock.arrow.circlepath"
+        }
+        switch conclusion {
+        case "success": return "checkmark.circle.fill"
+        case "failure", "timed_out", "action_required": return "xmark.circle.fill"
+        case "cancelled", "skipped": return "minus.circle.fill"
+        default: return "questionmark.circle.fill"
+        }
+    }
+}
+
 public enum ProjectLinkType: String, Codable, CaseIterable, Identifiable, Sendable {
     case github = "GitHub"
     case liveWebsite = "Live Website"

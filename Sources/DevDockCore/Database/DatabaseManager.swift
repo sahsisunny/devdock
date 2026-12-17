@@ -124,6 +124,74 @@ public final class DatabaseManager: @unchecked Sendable {
             try applyMigrationV7()
             try recordMigration(version: 7)
         }
+        if currentVersion < 8 {
+            try applyMigrationV8()
+            try recordMigration(version: 8)
+        }
+    }
+
+    private func applyMigrationV8() throws {
+        try execute("ALTER TABLE projects ADD COLUMN open_count INTEGER NOT NULL DEFAULT 0;")
+        try execute("""
+        UPDATE projects
+        SET open_count = (
+            SELECT COUNT(*)
+            FROM activity_logs
+            WHERE activity_logs.project_id = projects.id
+              AND activity_logs.event_type = 'project_opened'
+        );
+        """)
+        try execute("""
+        CREATE TABLE IF NOT EXISTS project_notes (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            content TEXT NOT NULL DEFAULT '',
+            color TEXT NOT NULL DEFAULT '#8B5CF6',
+            is_pinned INTEGER NOT NULL DEFAULT 0,
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+        );
+        """)
+        // Migrate existing single-text project notes into the multi-note table
+        let legacySQL = "SELECT id, notes, created_at, updated_at FROM projects WHERE TRIM(notes) != '';"
+        var legacyNotes: [(id: String, notes: String, createdAt: String, updatedAt: String)] = []
+        try withStatement(legacySQL) { stmt in
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                if let pid = columnText(stmt, 0),
+                   let body = columnText(stmt, 1),
+                   !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    legacyNotes.append((
+                        id: pid,
+                        notes: body,
+                        createdAt: columnText(stmt, 2) ?? formatDate(Date()),
+                        updatedAt: columnText(stmt, 3) ?? formatDate(Date())
+                    ))
+                }
+            }
+        }
+        let insertSQL = """
+        INSERT INTO project_notes (id, project_id, title, content, color, is_pinned, tags_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """
+        for item in legacyNotes {
+            try withStatement(insertSQL) { stmt in
+                bindText(stmt, 1, UUID().uuidString)
+                bindText(stmt, 2, item.id)
+                bindText(stmt, 3, "Project Notes")
+                bindText(stmt, 4, item.notes)
+                bindText(stmt, 5, "#8B5CF6")
+                sqlite3_bind_int(stmt, 6, 1)
+                bindText(stmt, 7, "[]")
+                bindText(stmt, 8, item.createdAt)
+                bindText(stmt, 9, item.updatedAt)
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw DatabaseError.stepFailed(lastErrorMessage())
+                }
+            }
+        }
     }
 
     private func applyMigrationV7() throws {
@@ -782,7 +850,7 @@ public final class DatabaseManager: @unchecked Sendable {
         try queue.sync {
             let sql = """
             SELECT id, workspace_id, category_id, name, description, icon, directory, ide_id, github_account_id, status,
-                   is_favorite, tags_json, visible_tabs_json, start_date, notes, created_at, updated_at, last_opened_at
+                   is_favorite, tags_json, visible_tabs_json, start_date, notes, created_at, updated_at, last_opened_at, open_count
             FROM projects
             ORDER BY is_favorite DESC, updated_at DESC;
             """
@@ -810,7 +878,8 @@ public final class DatabaseManager: @unchecked Sendable {
                         notes: columnText(stmt, 14) ?? "",
                         createdAt: parseDate(columnText(stmt, 15)) ?? Date(),
                         updatedAt: parseDate(columnText(stmt, 16)) ?? Date(),
-                        lastOpenedAt: parseDate(columnText(stmt, 17))
+                        lastOpenedAt: parseDate(columnText(stmt, 17)),
+                        openCount: Int(sqlite3_column_int(stmt, 18))
                     ))
                 }
                 return items
@@ -823,9 +892,9 @@ public final class DatabaseManager: @unchecked Sendable {
             let sql = """
             INSERT INTO projects (
                 id, workspace_id, category_id, name, description, icon, directory, ide_id, github_account_id,
-                status, is_favorite, tags_json, visible_tabs_json, start_date, notes, created_at, updated_at, last_opened_at
+                status, is_favorite, tags_json, visible_tabs_json, start_date, notes, created_at, updated_at, last_opened_at, open_count
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 workspace_id = excluded.workspace_id,
                 category_id = excluded.category_id,
@@ -842,7 +911,8 @@ public final class DatabaseManager: @unchecked Sendable {
                 start_date = excluded.start_date,
                 notes = excluded.notes,
                 updated_at = excluded.updated_at,
-                last_opened_at = excluded.last_opened_at;
+                last_opened_at = excluded.last_opened_at,
+                open_count = excluded.open_count;
             """
             try withStatement(sql) { stmt in
                 bindText(stmt, 1, project.id)
@@ -863,6 +933,7 @@ public final class DatabaseManager: @unchecked Sendable {
                 bindText(stmt, 16, formatDate(project.createdAt))
                 bindText(stmt, 17, formatDate(project.updatedAt))
                 bindText(stmt, 18, project.lastOpenedAt.map(formatDate))
+                sqlite3_bind_int(stmt, 19, Int32(project.openCount))
                 guard sqlite3_step(stmt) == SQLITE_DONE else {
                     throw DatabaseError.stepFailed(lastErrorMessage())
                 }
@@ -873,6 +944,77 @@ public final class DatabaseManager: @unchecked Sendable {
     public func deleteProject(id: String) throws {
         try queue.sync {
             try withStatement("DELETE FROM projects WHERE id = ?;") { stmt in
+                bindText(stmt, 1, id)
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw DatabaseError.stepFailed(lastErrorMessage())
+                }
+            }
+        }
+    }
+
+    // MARK: - Project Notes
+
+    public func fetchProjectNotes() throws -> [ProjectNote] {
+        try queue.sync {
+            let sql = """
+            SELECT id, project_id, title, content, color, is_pinned, tags_json, created_at, updated_at
+            FROM project_notes
+            ORDER BY is_pinned DESC, updated_at DESC;
+            """
+            return try withStatement(sql) { stmt in
+                var items: [ProjectNote] = []
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    items.append(ProjectNote(
+                        id: columnText(stmt, 0) ?? "",
+                        projectId: columnText(stmt, 1) ?? "",
+                        title: columnText(stmt, 2) ?? "",
+                        content: columnText(stmt, 3) ?? "",
+                        colorHex: columnText(stmt, 4) ?? "#8B5CF6",
+                        isPinned: sqlite3_column_int(stmt, 5) != 0,
+                        tags: decodeJSON(columnText(stmt, 6), fallback: [String]()),
+                        createdAt: parseDate(columnText(stmt, 7)) ?? Date(),
+                        updatedAt: parseDate(columnText(stmt, 8)) ?? Date()
+                    ))
+                }
+                return items
+            }
+        }
+    }
+
+    public func saveProjectNote(_ note: ProjectNote) throws {
+        try queue.sync {
+            let sql = """
+            INSERT INTO project_notes (id, project_id, title, content, color, is_pinned, tags_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                project_id = excluded.project_id,
+                title = excluded.title,
+                content = excluded.content,
+                color = excluded.color,
+                is_pinned = excluded.is_pinned,
+                tags_json = excluded.tags_json,
+                updated_at = excluded.updated_at;
+            """
+            try withStatement(sql) { stmt in
+                bindText(stmt, 1, note.id)
+                bindText(stmt, 2, note.projectId)
+                bindText(stmt, 3, note.title)
+                bindText(stmt, 4, note.content)
+                bindText(stmt, 5, note.colorHex)
+                sqlite3_bind_int(stmt, 6, note.isPinned ? 1 : 0)
+                bindText(stmt, 7, encodeJSON(note.tags))
+                bindText(stmt, 8, formatDate(note.createdAt))
+                bindText(stmt, 9, formatDate(note.updatedAt))
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw DatabaseError.stepFailed(lastErrorMessage())
+                }
+            }
+        }
+    }
+
+    public func deleteProjectNote(id: String) throws {
+        try queue.sync {
+            try withStatement("DELETE FROM project_notes WHERE id = ?;") { stmt in
                 bindText(stmt, 1, id)
                 guard sqlite3_step(stmt) == SQLITE_DONE else {
                     throw DatabaseError.stepFailed(lastErrorMessage())
@@ -1620,6 +1762,7 @@ public final class DatabaseManager: @unchecked Sendable {
     public func resetAllData() throws {
         try queue.sync {
             try execute("DELETE FROM activity_logs;")
+            try execute("DELETE FROM project_notes;")
             try execute("DELETE FROM project_links;")
             try execute("DELETE FROM deployments;")
             try execute("DELETE FROM commits;")

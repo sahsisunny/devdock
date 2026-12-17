@@ -39,8 +39,8 @@ export default async function DownloadPage() {
             </div>
             <p style={{ marginBottom: "1rem" }}>
               Drag <strong>DevDock.app</strong> from the DMG into <strong>Applications</strong>, or
-              extract the portable ZIP archive. Includes native macOS Keychain integration and
-              on-device Apple Intelligence.
+              extract the portable ZIP archive. Includes native macOS Keychain integration, Desktop
+              WidgetKit extension, Menu Bar Status Widget, and on-device Apple Intelligence.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
               <a href={release.dmgUrl} className="btn btn-primary">

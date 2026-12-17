@@ -2,7 +2,7 @@
 
 Next.js 15 landing page, interactive OS/distro auto-detection download switcher, `/download` matrix, Privacy Policy, and Terms & Licenses for DevDock.
 
-Release links are fetched dynamically from the latest GitHub Release ([`v1.0.0`](https://github.com/sahsisunny/devdock/releases/tag/v1.0.0)) in [`src/lib/release.ts`](src/lib/release.ts), with complete fallback URLs for all 19 release assets.
+Release links are fetched dynamically from the latest GitHub Release ([`v1.1.0`](https://github.com/sahsisunny/devdock/releases/tag/v1.1.0)) in [`src/lib/release.ts`](src/lib/release.ts), with complete fallback URLs for all 19 release assets.
 
 ## Local Development
 

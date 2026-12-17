@@ -23,6 +23,38 @@ const api: DevDockBridge = {
   inspectGit: (directory: string) => ipcRenderer.invoke("devdock:inspect-git", directory),
   fetchGitHubRepoData: (fullName: string) =>
     ipcRenderer.invoke("devdock:fetch-github-repo-data", fullName),
+  fetchGitHubWorkflowRuns: (fullName: string) =>
+    ipcRenderer.invoke("devdock:fetch-github-workflows", fullName),
+  suggestDeployments: (
+    directory: string,
+    projectName: string,
+    categoryName: string,
+    repoUrls: string[],
+    existingUrls: string[]
+  ) =>
+    ipcRenderer.invoke(
+      "devdock:suggest-deployments",
+      directory,
+      projectName,
+      categoryName,
+      repoUrls,
+      existingUrls
+    ),
+  onTrayOpenProject: (callback: (projectId: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, projectId: string) => callback(projectId);
+    ipcRenderer.on("devdock:tray-open-project", handler);
+    return () => ipcRenderer.removeListener("devdock:tray-open-project", handler);
+  },
+  onTrayOpenSettings: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on("devdock:tray-open-settings", handler);
+    return () => ipcRenderer.removeListener("devdock:tray-open-settings", handler);
+  },
+  onDataUpdatedFromTray: (callback: (data: DevDockData) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, data: DevDockData) => callback(data);
+    ipcRenderer.on("devdock:data-updated-from-tray", handler);
+    return () => ipcRenderer.removeListener("devdock:data-updated-from-tray", handler);
+  },
   openExternal: (url: string) => ipcRenderer.invoke("devdock:open-external", url),
   exportBackup: (data: DevDockData) => ipcRenderer.invoke("devdock:export-backup", data),
   importBackup: () => ipcRenderer.invoke("devdock:import-backup"),

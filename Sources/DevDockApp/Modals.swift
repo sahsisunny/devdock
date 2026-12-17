@@ -851,6 +851,7 @@ struct DeploymentEditorSheet: View {
     let store: DevDockStore
     let projectId: String
     let existing: DeploymentEnvironment?
+    let prefill: DeploymentEnvironment?
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
@@ -861,33 +862,74 @@ struct DeploymentEditorSheet: View {
     @State private var status: DeploymentStatus
     @State private var notes: String
 
-    init(store: DevDockStore, projectId: String, existing: DeploymentEnvironment?) {
+    init(
+        store: DevDockStore,
+        projectId: String,
+        existing: DeploymentEnvironment?,
+        prefill: DeploymentEnvironment? = nil
+    ) {
         self.store = store
         self.projectId = projectId
         self.existing = existing
-        _name = State(initialValue: existing?.name ?? "")
-        _environmentType = State(initialValue: existing?.environmentType ?? "Production")
-        _provider = State(initialValue: existing?.provider ?? "Vercel")
-        _url = State(initialValue: existing?.url ?? "")
-        _branch = State(initialValue: existing?.branch ?? "")
-        _status = State(initialValue: existing?.status ?? .configured)
-        _notes = State(initialValue: existing?.notes ?? "")
+        self.prefill = prefill
+        let seed = existing ?? prefill
+        _name = State(initialValue: seed?.name ?? "")
+        _environmentType = State(initialValue: seed?.environmentType ?? "Production")
+        _provider = State(initialValue: seed?.provider ?? "Deployed URL")
+        _url = State(initialValue: seed?.url ?? "")
+        _branch = State(initialValue: seed?.branch ?? "")
+        _status = State(initialValue: seed?.status ?? .configured)
+        _notes = State(initialValue: seed?.notes ?? "")
     }
 
-    private let envTypes = ["Development", "Preview", "Staging", "Production", "Custom"]
-    private let providers = ["Vercel", "Netlify", "Render", "Railway", "Cloudflare Pages", "Firebase Hosting", "Custom URL"]
+    private let envTypes = [
+        "Production", "Staging", "Preview", "Development",
+        "Play Store", "App Store", "CI/CD", "Distribution", "Custom"
+    ]
+    private let providers = [
+        "Deployed URL", "Google Play Store", "App Store", "Mac App Store", "TestFlight",
+        "GitHub Actions", "GitHub Releases",
+        "Vercel", "Netlify", "Render", "Railway", "Cloudflare Pages", "Firebase Hosting", "Custom URL"
+    ]
+
+    private var urlPlaceholder: String {
+        switch provider {
+        case "Google Play Store":
+            return "https://play.google.com/store/apps/details?id=..."
+        case "App Store", "Mac App Store":
+            return "https://apps.apple.com/app/..."
+        case "TestFlight":
+            return "https://testflight.apple.com/join/..."
+        case "GitHub Actions":
+            return "https://github.com/owner/repo/actions"
+        default:
+            return "https://..."
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(existing == nil ? "Add Environment" : "Edit Environment")
+            Text(existing == nil ? "Add Deployment / Store Link" : "Edit Deployment")
                 .font(.system(size: 18, weight: .bold, design: .rounded))
+
+            if existing == nil {
+                HStack(spacing: 6) {
+                    Text("Quick Preset:")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    presetChip("Deployed URL", env: "Production", provider: "Deployed URL", placeholder: "https://")
+                    presetChip("Play Store", env: "Play Store", provider: "Google Play Store", placeholder: "https://play.google.com/store/apps/details?id=")
+                    presetChip("App Store", env: "App Store", provider: "App Store", placeholder: "https://apps.apple.com/app/")
+                    presetChip("GitHub Actions", env: "CI/CD", provider: "GitHub Actions", placeholder: "https://github.com/")
+                }
+            }
 
             VStack(alignment: .leading, spacing: 12) {
                 DevDockFormRow("Name") {
-                    TextField("Name (e.g. Production Web)", text: $name)
+                    TextField("Name (e.g. Live Website, Google Play, App Store)", text: $name)
                         .textFieldStyle(DevDockTextFieldStyle())
                 }
-                DevDockFormRow("Environment") {
+                DevDockFormRow("Category") {
                     DevDockSelectBox {
                         Picker("", selection: $environmentType) {
                             ForEach(envTypes, id: \.self) { Text($0).tag($0) }
@@ -902,11 +944,11 @@ struct DeploymentEditorSheet: View {
                     }
                 }
                 DevDockFormRow("URL") {
-                    TextField("URL (https://...)", text: $url)
+                    TextField(urlPlaceholder, text: $url)
                         .textFieldStyle(DevDockTextFieldStyle())
                 }
-                DevDockFormRow("Branch") {
-                    TextField("Branch (optional)", text: $branch)
+                DevDockFormRow("Branch / Tag") {
+                    TextField("Branch or version tag (optional)", text: $branch)
                         .textFieldStyle(DevDockTextFieldStyle())
                 }
                 DevDockFormRow("Status") {
@@ -941,7 +983,7 @@ struct DeploymentEditorSheet: View {
                         name: name.isEmpty ? environmentType : name,
                         environmentType: environmentType,
                         provider: provider,
-                        url: url,
+                        url: url.trimmingCharacters(in: .whitespacesAndNewlines),
                         branch: branch.isEmpty ? nil : branch,
                         status: status,
                         lastDeployedAt: existing?.lastDeployedAt,
@@ -956,19 +998,43 @@ struct DeploymentEditorSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 500, height: 450)
+        .frame(width: 540, height: existing == nil ? 490 : 450)
         .dismissOnEscape()
         .onAppear {
-            if let existing {
-                name = existing.name
-                environmentType = existing.environmentType
-                provider = existing.provider
-                url = existing.url
-                branch = existing.branch ?? ""
-                status = existing.status
-                notes = existing.notes
+            if let seed = existing ?? prefill {
+                name = seed.name
+                environmentType = seed.environmentType
+                provider = seed.provider
+                url = seed.url
+                branch = seed.branch ?? ""
+                status = seed.status
+                notes = seed.notes
             }
         }
+    }
+
+    private func presetChip(_ title: String, env: String, provider targetProvider: String, placeholder: String) -> some View {
+        Button {
+            if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || providers.contains(name) || name == "Deployed URL" || name == "Play Store" || name == "App Store" || name == "GitHub Actions" {
+                name = title
+            }
+            environmentType = env
+            provider = targetProvider
+            if url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || url == "https://" || url.hasPrefix("https://play.google.com/store/apps/details?id=") && url.hasSuffix("=") || url.hasSuffix("/app/") || url == "https://github.com/" {
+                url = placeholder
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    (provider == targetProvider ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06)),
+                    in: Capsule()
+                )
+                .foregroundStyle(provider == targetProvider ? Color.accentColor : Color.primary)
+        }
+        .buttonStyle(.plain)
     }
 }
 
