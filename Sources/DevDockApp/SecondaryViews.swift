@@ -939,6 +939,9 @@ struct AppSettingsView: View {
                     iconColor: .secondary
                 )
 
+                // Software Updates
+                SoftwareUpdatesSettingsCard(store: store)
+
                 // Appearance & Apple Intelligence
                 SurfaceCard(padding: 18) {
                     VStack(alignment: .leading, spacing: 14) {
@@ -1041,6 +1044,8 @@ struct AppSettingsView: View {
                                         }
                                     }
                                 }
+
+                                widgetScaleControl()
                             }
 
                         Toggle("Show open count badges (e.g. 12×)", isOn: Binding(
@@ -1050,7 +1055,7 @@ struct AppSettingsView: View {
                         .toggleStyle(.checkbox)
                         .font(.system(size: 12.5))
 
-                        widgetSelectedProjectsControl(isStatusBar: true)
+                        widgetSelectedProjectsControl()
 
                         VStack(alignment: .leading, spacing: 8) {
                                 Text("Sections to Display")
@@ -1064,7 +1069,7 @@ struct AppSettingsView: View {
                                     spacing: 8
                                 ) {
                                     ForEach(WidgetSectionKind.allCases) { section in
-                                        Toggle(isOn: widgetSectionBinding(section, isStatusBar: true)) {
+                                        Toggle(isOn: widgetSectionBinding(section)) {
                                             Label(section.displayName, systemImage: section.systemImage)
                                                 .font(.system(size: 12.5))
                                         }
@@ -1075,107 +1080,6 @@ struct AppSettingsView: View {
                         }
                         .disabled(!store.widgetConfig.showStatusBarWidget)
                         .opacity(store.widgetConfig.showStatusBarWidget ? 1.0 : 0.55)
-                    }
-                }
-
-                // macOS Desktop / Home Screen Widget
-                SurfaceCard(padding: 18, topAccentColor: .purple) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .center, spacing: 8) {
-                            SectionHeader(title: "macOS Desktop Widget", systemImage: "macwindow.on.rectangle", color: .purple)
-                            Spacer()
-                            Button {
-                                store.syncDesktopWidgetSnapshot()
-                                store.lastBannerMessage = DevDockStore.BannerMessage(
-                                    title: "Desktop Widget Refreshed",
-                                    detail: "Updated widget snapshot and reloaded timelines.",
-                                    isError: false
-                                )
-                            } label: {
-                                Label("Refresh Widget", systemImage: "arrow.clockwise")
-                            }
-                            .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
-                        }
-
-                        HStack(spacing: 8) {
-                            Image(systemName: "info.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.purple)
-                            Text("To place on your Mac Home Screen: right-click the Desktop → Edit Widgets… and search for DevDock.")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                        Divider().opacity(0.5)
-
-                        HStack(spacing: 16) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Profile Filter")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                DevDockSelectBox {
-                                    Picker("Desktop Widget Profile Filter", selection: Binding(
-                                        get: { store.widgetConfig.desktopWorkspaceFilterId },
-                                        set: { value in updateWidgetConfig { $0.desktopWorkspaceFilterId = value } }
-                                    )) {
-                                        Text("All Profiles").tag(String?.none)
-                                        ForEach(store.workspaces.filter { !$0.isArchived }) { ws in
-                                            Text(ws.name).tag(Optional(ws.id))
-                                        }
-                                    }
-                                }
-                            }
-
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Items per Section")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                                DevDockSelectBox {
-                                    Picker("Desktop Widget Limit", selection: Binding(
-                                        get: { store.widgetConfig.maxProjectsInDashboard },
-                                        set: { value in updateWidgetConfig { $0.maxProjectsInDashboard = value } }
-                                    )) {
-                                        ForEach([3, 4, 6, 8], id: \.self) { count in
-                                            Text("\(count) items").tag(count)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Toggle("Show open count badges (e.g. 12×)", isOn: Binding(
-                            get: { store.widgetConfig.desktopShowOpenCounts },
-                            set: { value in updateWidgetConfig { $0.desktopShowOpenCounts = value } }
-                        ))
-                        .toggleStyle(.checkbox)
-                        .font(.system(size: 12.5))
-
-                        widgetSelectedProjectsControl(isStatusBar: false)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Sections to Display")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                            LazyVGrid(
-                                columns: [
-                                    GridItem(.flexible(), alignment: .leading),
-                                    GridItem(.flexible(), alignment: .leading)
-                                ],
-                                spacing: 8
-                            ) {
-                                ForEach(WidgetSectionKind.allCases) { section in
-                                    Toggle(isOn: widgetSectionBinding(section, isStatusBar: false)) {
-                                        Label(section.displayName, systemImage: section.systemImage)
-                                            .font(.system(size: 12.5))
-                                    }
-                                    .toggleStyle(.checkbox)
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -1551,17 +1455,71 @@ struct AppSettingsView: View {
         try? store.saveWidgetConfig(config)
     }
 
-    private func widgetSectionBinding(_ section: WidgetSectionKind, isStatusBar: Bool) -> Binding<Bool> {
+    @ViewBuilder
+    private func widgetScaleControl() -> some View {
+        let currentScale = DevDockCore.WidgetConfiguration.clampedScale(store.widgetConfig.statusBarWidgetScale)
+
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Widget Size")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 6) {
+                Button {
+                    updateWidgetConfig { config in
+                        config.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(currentScale - 0.05)
+                    }
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(DevDockIconButtonStyle(size: 28))
+                .disabled(currentScale <= 0.851)
+                .help("Decrease widget size")
+
+                Button {
+                    updateWidgetConfig { config in
+                        config.statusBarWidgetScale = 1.0
+                    }
+                } label: {
+                    Text("\(Int((currentScale * 100).rounded()))%")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .frame(minWidth: 44)
+                }
+                .buttonStyle(.plain)
+                .help("Reset widget size to 100%")
+
+                Button {
+                    updateWidgetConfig { config in
+                        config.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(currentScale + 0.05)
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(DevDockIconButtonStyle(size: 28))
+                .disabled(currentScale >= 1.349)
+                .help("Increase widget size")
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+            )
+        }
+    }
+
+    private func widgetSectionBinding(_ section: WidgetSectionKind) -> Binding<Bool> {
         Binding(
             get: {
-                let sections = isStatusBar
-                    ? store.widgetConfig.statusBarSections
-                    : store.widgetConfig.dashboardSections
-                return sections.contains(section)
+                store.widgetConfig.statusBarSections.contains(section)
             },
             set: { isOn in
                 updateWidgetConfig { config in
-                    var current = isStatusBar ? config.statusBarSections : config.dashboardSections
+                    var current = config.statusBarSections
                     if isOn {
                         if !current.contains(section) {
                             current.append(section)
@@ -1569,22 +1527,15 @@ struct AppSettingsView: View {
                     } else {
                         current.removeAll { $0 == section }
                     }
-                    let ordered = WidgetSectionKind.allCases.filter { current.contains($0) }
-                    if isStatusBar {
-                        config.statusBarSections = ordered
-                    } else {
-                        config.dashboardSections = ordered
-                    }
+                    config.statusBarSections = WidgetSectionKind.allCases.filter { current.contains($0) }
                 }
             }
         )
     }
 
     @ViewBuilder
-    private func widgetSelectedProjectsControl(isStatusBar: Bool) -> some View {
-        let selectedIds = isStatusBar
-            ? store.widgetConfig.statusBarSelectedProjectIds
-            : store.widgetConfig.desktopSelectedProjectIds
+    private func widgetSelectedProjectsControl() -> some View {
+        let selectedIds = store.widgetConfig.statusBarSelectedProjectIds
         let chosen = store.selectedProjects(ids: selectedIds)
         let allProjects = store.projects
             .filter { !store.resolvedStatus(for: $0).isArchived }
@@ -1609,17 +1560,13 @@ struct AppSettingsView: View {
                             let isChosen = selectedIds.contains(project.id)
                             Button {
                                 updateWidgetConfig { config in
-                                    var ids = isStatusBar ? config.statusBarSelectedProjectIds : config.desktopSelectedProjectIds
+                                    var ids = config.statusBarSelectedProjectIds
                                     if let idx = ids.firstIndex(of: project.id) {
                                         ids.remove(at: idx)
                                     } else {
                                         ids.append(project.id)
                                     }
-                                    if isStatusBar {
-                                        config.statusBarSelectedProjectIds = ids
-                                    } else {
-                                        config.desktopSelectedProjectIds = ids
-                                    }
+                                    config.statusBarSelectedProjectIds = ids
                                 }
                             } label: {
                                 HStack {
@@ -1634,11 +1581,7 @@ struct AppSettingsView: View {
                             Divider()
                             Button("Clear Selected", role: .destructive) {
                                 updateWidgetConfig { config in
-                                    if isStatusBar {
-                                        config.statusBarSelectedProjectIds = []
-                                    } else {
-                                        config.desktopSelectedProjectIds = []
-                                    }
+                                    config.statusBarSelectedProjectIds = []
                                 }
                             }
                         }
@@ -1659,11 +1602,7 @@ struct AppSettingsView: View {
                                 .lineLimit(1)
                             Button {
                                 updateWidgetConfig { config in
-                                    if isStatusBar {
-                                        config.statusBarSelectedProjectIds.removeAll { $0 == project.id }
-                                    } else {
-                                        config.desktopSelectedProjectIds.removeAll { $0 == project.id }
-                                    }
+                                    config.statusBarSelectedProjectIds.removeAll { $0 == project.id }
                                 }
                             } label: {
                                 Image(systemName: "xmark")

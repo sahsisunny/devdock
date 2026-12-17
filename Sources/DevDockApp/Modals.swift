@@ -18,6 +18,7 @@ struct NewProjectSheet: View {
     @State private var directory = ""
     @State private var ideId: String? = nil
     @State private var gitHubAccountId: String? = nil
+    @State private var landingPageUrl = ""
     @State private var icon = "cube.box.fill"
     @State private var tagsText = ""
     @State private var ideaPrompt = ""
@@ -286,6 +287,10 @@ struct NewProjectSheet: View {
                             }
                         }
                     }
+                    DevDockFormRow("Landing Page URL") {
+                        TextField("https://yourproject.com (optional)", text: $landingPageUrl)
+                            .textFieldStyle(DevDockTextFieldStyle())
+                    }
                     DevDockFormRow("Tags") {
                         TextField("Tags (comma-separated)", text: $tagsText)
                             .textFieldStyle(DevDockTextFieldStyle())
@@ -330,6 +335,7 @@ struct NewProjectSheet: View {
         guard !trimmed.isEmpty else { return }
         let targetWs = workspaceId.isEmpty ? (store.workspaces.first?.id ?? "") : workspaceId
         let tags = tagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let cleanLanding = landingPageUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         if let created = try? store.createProject(
             workspaceId: targetWs,
             name: trimmed,
@@ -340,7 +346,8 @@ struct NewProjectSheet: View {
             directory: directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : directory,
             ideId: ideId,
             gitHubAccountId: gitHubAccountId,
-            tags: tags
+            tags: tags,
+            landingPageUrl: cleanLanding.isEmpty ? nil : cleanLanding
         ) {
             onCreated(created)
             dismiss()

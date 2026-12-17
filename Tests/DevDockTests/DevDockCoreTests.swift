@@ -597,43 +597,57 @@ struct DevDockCoreTests {
 
         var cfg = store.widgetConfig
         cfg.maxProjectsInStatusBar = 8
-        cfg.showDashboardWidgets = false
         cfg.statusBarSections = [.mostOpened, .recent]
         cfg.statusBarWorkspaceFilterId = ws.id
-        cfg.desktopWorkspaceFilterId = nil
         cfg.statusBarShowOpenCounts = false
-        cfg.desktopShowOpenCounts = true
         cfg.statusBarSelectedProjectIds = [p1.id]
-        cfg.desktopSelectedProjectIds = [p2.id, p1.id]
+        cfg.statusBarWidgetScale = 1.25
         try store.saveWidgetConfig(cfg)
 
         let reloaded = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
         #expect(reloaded.widgetConfig.maxProjectsInStatusBar == 8)
-        #expect(reloaded.widgetConfig.showDashboardWidgets == false)
         #expect(reloaded.widgetConfig.statusBarSections == [.mostOpened, .recent])
         #expect(reloaded.widgetConfig.statusBarWorkspaceFilterId == ws.id)
-        #expect(reloaded.widgetConfig.desktopWorkspaceFilterId == nil)
         #expect(reloaded.widgetConfig.statusBarShowOpenCounts == false)
-        #expect(reloaded.widgetConfig.desktopShowOpenCounts == true)
         #expect(reloaded.widgetConfig.statusBarSelectedProjectIds == [p1.id])
-        #expect(reloaded.widgetConfig.desktopSelectedProjectIds == [p2.id, p1.id])
-        #expect(reloaded.buildWidgetSnapshot().selectedProjects.map(\.id) == [p2.id, p1.id])
+        #expect(reloaded.widgetConfig.statusBarWidgetScale == 1.25)
 
         // Legacy JSON migration compatibility
         let legacyJSON = """
         {
           "showStatusBarWidget": true,
           "maxProjectsInStatusBar": 3,
-          "maxProjectsInDashboard": 6,
           "workspaceFilterId": "\(ws.id)",
           "showOpenCounts": false
         }
         """
         let decodedLegacy = try JSONDecoder().decode(WidgetConfiguration.self, from: Data(legacyJSON.utf8))
         #expect(decodedLegacy.statusBarWorkspaceFilterId == ws.id)
-        #expect(decodedLegacy.desktopWorkspaceFilterId == ws.id)
         #expect(decodedLegacy.statusBarShowOpenCounts == false)
-        #expect(decodedLegacy.desktopShowOpenCounts == false)
+        #expect(decodedLegacy.statusBarWidgetScale == 1.0)
+
+        // Repository & Landing Page URL resolution
+        var p3 = try store.createProject(workspaceId: ws.id, name: "Landing Test", landingPageUrl: "example.com")
+        #expect(store.resolvedLandingPageURL(for: p3)?.absoluteString == "https://example.com")
+
+        p3.landingPageUrl = nil
+        try store.updateProject(p3)
+        let storeLink = DeploymentEnvironment(projectId: p3.id, name: "Play Store", environmentType: "Production", provider: "Google Play Store", url: "https://play.google.com/store/apps/details?id=com.test")
+        let webDeploy = DeploymentEnvironment(projectId: p3.id, name: "Website", environmentType: "Production", provider: "Deployed URL", url: "https://web.example.com")
+        try store.saveDeployment(storeLink)
+        try store.saveDeployment(webDeploy)
+        #expect(store.resolvedLandingPageURL(for: p3)?.absoluteString == "https://web.example.com")
+
+        let repo = ProjectRepository(
+            projectId: p3.id,
+            owner: "sahsisunny",
+            repositoryName: "devdock",
+            repositoryUrl: "https://github.com/sahsisunny/devdock",
+            isPrimary: true
+        )
+        try db.saveProjectRepository(repo)
+        try store.loadAll()
+        #expect(store.primaryRepositoryURL(for: p3)?.absoluteString == "https://github.com/sahsisunny/devdock")
     }
 
     @Test("Deployment suggestions extract real project URLs, Play/App Store IDs, and platform signals")
@@ -682,5 +696,39 @@ struct DevDockCoreTests {
         }))
         #expect(suggestions.contains(where: { $0.provider == "App Store" }))
         #expect(suggestions.contains(where: { $0.url == "https://mobile.acme.dev" && !$0.needsUserURL }))
+    }
+
+    @Test("AppUpdateService parses semantic versions, selects macOS assets, and verifies SHA256SUMS")
+    func testAppUpdateServiceHelpers() throws {
+        #expect(AppUpdateService.isNewerVersion("1.2.0", than: "1.1.0") == true)
+        #expect(AppUpdateService.isNewerVersion("v2.0.0", than: "1.9.9") == true)
+        #expect(AppUpdateService.isNewerVersion("1.1.0", than: "1.1.0") == false)
+        #expect(AppUpdateService.isNewerVersion("1.0.9", than: "1.1.0") == false)
+        #expect(AppUpdateService.isNewerVersion("1.2.0-beta.1", than: "1.2.0") == false)
+        #expect(AppUpdateService.isNewerVersion("1.2.0", than: "1.2.0-beta.1") == true)
+
+        let assets = [
+            AppReleaseAsset(name: "DevDock-1.2.0.dmg", downloadURL: URL(string: "https://example.com/DevDock.dmg")!, sizeBytes: 1000),
+            AppReleaseAsset(name: "DevDock-1.2.0-macOS.zip", downloadURL: URL(string: "https://example.com/DevDock-macOS.zip")!, sizeBytes: 900),
+            AppReleaseAsset(name: "DevDock-1.2.0-win-x64-setup.exe", downloadURL: URL(string: "https://example.com/setup.exe")!, sizeBytes: 2000),
+            AppReleaseAsset(name: "SHA256SUMS.txt", downloadURL: URL(string: "https://example.com/SHA256SUMS.txt")!, sizeBytes: 256)
+        ]
+
+        let selected = AppUpdateService.selectMacOSAsset(from: assets)
+        #expect(selected?.asset.name == "DevDock-1.2.0-macOS.zip")
+        #expect(selected?.isZip == true)
+        #expect(AppUpdateService.selectChecksumsAsset(from: assets)?.name == "SHA256SUMS.txt")
+
+        let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent("devdock-sha-test-\(UUID().uuidString).txt")
+        try "hello devdock".write(to: tempFile, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+
+        let digest = try AppUpdateService.sha256Hex(of: tempFile)
+        let sums = AppUpdateService.parseSHA256Sums("""
+        \(digest)  DevDock-1.2.0-macOS.zip
+        0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *DevDock-1.2.0.dmg
+        """)
+        #expect(sums["DevDock-1.2.0-macOS.zip"] == digest)
+        #expect(sums["DevDock-1.2.0.dmg"] == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
     }
 }

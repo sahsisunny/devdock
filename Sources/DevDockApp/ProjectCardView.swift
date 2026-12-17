@@ -145,6 +145,20 @@ struct ProjectCardView: View {
                 Spacer(minLength: 8)
 
                 HStack(spacing: 10) {
+                    let landingURL = store.resolvedLandingPageURL(for: project)
+
+                    Button {
+                        store.openProjectLandingPage(project)
+                    } label: {
+                        Image(systemName: "globe")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(landingURL != nil ? Color.accentColor : Color.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(landingURL == nil)
+                    .opacity(landingURL == nil ? 0.4 : 1.0)
+                    .help(landingURL != nil ? "Open Landing Page (\(landingURL!.absoluteString))" : "No Landing Page URL set — configure in Project Settings")
+
                     Button {
                         try? store.toggleFavorite(project)
                     } label: {

@@ -108,6 +108,12 @@ struct MainContentView: View {
         .sheet(isPresented: $showInstallerSheet) {
             InstallerView(store: store)
         }
+        .sheet(isPresented: Binding(
+            get: { store.showUpdateSheet },
+            set: { store.showUpdateSheet = $0 }
+        )) {
+            UpdateSheetView(store: store)
+        }
         .onChange(of: selection) { _, _ in
             selectedProject = nil
         }
@@ -299,6 +305,23 @@ struct MainContentView: View {
             .collapsible(false)
 
             Section("About & Legal") {
+                if let update = store.availableUpdate {
+                    Button {
+                        store.showUpdateSheet = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .foregroundStyle(Color.accentColor)
+                            Text("Update v\(update.version)")
+                                .fontWeight(.medium)
+                            Spacer()
+                            Circle()
+                                .fill(Color.accentColor)
+                                .frame(width: 7, height: 7)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
                 Label("About", systemImage: "info.circle.fill")
                     .tag(SidebarDestination.about)
                 Label("Privacy Policy", systemImage: "checkmark.shield.fill")

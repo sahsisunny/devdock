@@ -86,6 +86,7 @@ struct ProjectCommandCenterView: View {
     @State private var draftIdeId: String? = nil
     @State private var draftGitHubAccountId: String? = nil
     @State private var draftTagsText: String = ""
+    @State private var draftLandingPageUrl: String = ""
     @State private var showDeleteConfirm = false
     @State private var isSuggestingDetails = false
     @State private var suggestionStatusNote: String? = nil
@@ -385,6 +386,21 @@ struct ProjectCommandCenterView: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Project Actions")
+
+                    let landingURL = store.resolvedLandingPageURL(for: liveProject)
+                    Button {
+                        if landingURL != nil {
+                            store.openProjectLandingPage(liveProject)
+                        } else {
+                            syncDrafts()
+                            selectedTab = .settings
+                            isEditingProjectSettings = true
+                        }
+                    } label: {
+                        Label("Landing Page", systemImage: "globe")
+                    }
+                    .buttonStyle(DevDockSecondaryButtonStyle())
+                    .help(landingURL != nil ? "Open Landing Page (\(landingURL!.absoluteString))" : "Set Landing Page URL in Project Settings")
 
                     Button {
                         store.openProjectInIDE(liveProject)
@@ -1706,6 +1722,10 @@ struct ProjectCommandCenterView: View {
                                 TextField("Comma-separated tags (e.g. swift, macos)", text: $draftTagsText)
                                     .textFieldStyle(DevDockTextFieldStyle())
                             }
+                            DevDockFormRow("Landing Page URL") {
+                                TextField("https://yourproject.com", text: $draftLandingPageUrl)
+                                    .textFieldStyle(DevDockTextFieldStyle())
+                            }
                         }
 
                         if let suggestionStatusNote {
@@ -1865,6 +1885,29 @@ struct ProjectCommandCenterView: View {
                             }
                             Divider().opacity(0.45)
 
+                            DevDockFormRow("Landing Page URL") {
+                                if let landingURL = store.resolvedLandingPageURL(for: liveProject) {
+                                    HStack(spacing: 8) {
+                                        Text(landingURL.absoluteString)
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(Color.accentColor)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                        Button {
+                                            store.openProjectLandingPage(liveProject)
+                                        } label: {
+                                            Label("Open", systemImage: "globe")
+                                        }
+                                        .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+                                    }
+                                } else {
+                                    Text("Not configured")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                            Divider().opacity(0.45)
+
                             DevDockFormRow("Activity & Usage") {
                                 Text("Opened \(liveProject.openCount) time\(liveProject.openCount == 1 ? "" : "s") · Last Opened: \(liveProject.lastOpenedAt?.relativeFormatted ?? "Never") · Updated \(liveProject.updatedAt.relativeFormatted)")
                                     .font(.system(size: 12.5))
@@ -1897,21 +1940,6 @@ struct ProjectCommandCenterView: View {
 
     // MARK: - Helpers
 
-    private func missingRepoPlaceholder(feature: String) -> some View {
-        SurfaceCard(padding: 36) {
-            ContentUnavailableView {
-                Label("\(feature) Unavailable", systemImage: "link.badge.plus")
-            } description: {
-                Text("Connect a GitHub repository to this project to view \(feature.lowercased()).")
-            } actions: {
-                Button("Connect Repository") {
-                    showConnectRepoSheet = true
-                }
-                .buttonStyle(.borderedProminent)
-            }
-        }
-    }
-
     private func syncDrafts() {
         let p = liveProject
         draftName = p.name
@@ -1924,6 +1952,7 @@ struct ProjectCommandCenterView: View {
         draftIdeId = p.ideId
         draftGitHubAccountId = p.gitHubAccountId
         draftTagsText = p.tags.joined(separator: ", ")
+        draftLandingPageUrl = p.landingPageUrl ?? ""
     }
 
     private func saveDrafts() {
@@ -1940,6 +1969,8 @@ struct ProjectCommandCenterView: View {
         updated.ideId = draftIdeId
         updated.gitHubAccountId = draftGitHubAccountId
         updated.tags = draftTagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let trimmedLanding = draftLandingPageUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.landingPageUrl = trimmedLanding.isEmpty ? nil : trimmedLanding
         try? store.updateProject(updated, previousStatus: prevStatus)
     }
 

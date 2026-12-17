@@ -99,7 +99,7 @@ const PROFILES: Record<
 const INITIAL_CHECKLIST = [
   { id: "c1", label: "Run Swift unit tests & deep codesign verification", done: true },
   { id: "c2", label: "Sync Electron Windows & Linux builds", done: true },
-  { id: "c3", label: "Pin Desktop WidgetKit & Menu Bar Quick Launcher", done: false },
+  { id: "c3", label: "Pin Selected Projects in Menu Bar Quick Launcher", done: false },
 ];
 
 export function InteractiveWorkbench() {
@@ -425,7 +425,7 @@ export function InteractiveWorkbench() {
             <div className="grid-2">
               <div className="card" style={{ padding: "1rem" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.65rem" }}>
-                  <span style={{ fontWeight: 700, fontSize: "0.84rem" }}>macOS Desktop Widget (WidgetKit)</span>
+                  <span style={{ fontWeight: 700, fontSize: "0.84rem" }}>Menu Bar Status Widget</span>
                   <span className="version-pill">{active.name}</span>
                 </div>
                 <div style={{ display: "grid", gap: "0.45rem" }}>

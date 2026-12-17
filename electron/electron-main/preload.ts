@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { AppearanceMode, DevDockBridge, DevDockData } from "../src/types";
+import type { AppearanceMode, DevDockBridge, DevDockData, UpdateStatusState } from "../src/types";
 
 const api: DevDockBridge = {
   platform: process.platform,
@@ -60,7 +60,16 @@ const api: DevDockBridge = {
   importBackup: () => ipcRenderer.invoke("devdock:import-backup"),
   moveDirectory: (fromDir: string, toDir: string) =>
     ipcRenderer.invoke("devdock:move-directory", fromDir, toDir),
-  resetAllData: () => ipcRenderer.invoke("devdock:reset-all-data")
+  resetAllData: () => ipcRenderer.invoke("devdock:reset-all-data"),
+  getUpdateStatus: () => ipcRenderer.invoke("devdock:get-update-status"),
+  checkForUpdates: (userInitiated = true) =>
+    ipcRenderer.invoke("devdock:check-for-updates", userInitiated),
+  downloadAndInstallUpdate: () => ipcRenderer.invoke("devdock:download-install-update"),
+  onUpdateStatus: (callback: (state: UpdateStatusState) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, state: UpdateStatusState) => callback(state);
+    ipcRenderer.on("devdock:update-status", handler);
+    return () => ipcRenderer.removeListener("devdock:update-status", handler);
+  }
 };
 
 contextBridge.exposeInMainWorld("devdock", api);

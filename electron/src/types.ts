@@ -108,6 +108,7 @@ export interface Project {
   gitHubAccountId?: string;
   visibleTabs?: string[];
   openCount?: number;
+  landingPageUrl?: string;
   projectNotes?: ProjectNote[];
   repositories: ProjectRepository[];
   deployments: DeploymentEnvironment[];
@@ -172,6 +173,9 @@ export interface DevDockData {
   projectsRootDirectory: string;
   organizeByWorkspace: boolean;
   widgetConfig?: WidgetConfiguration;
+  autoCheckUpdates?: boolean;
+  skippedUpdateVersion?: string;
+  lastUpdateCheckAt?: string;
   workspaces: Workspace[];
   categories: ProjectCategory[];
   statuses: ProjectStatusItem[];
@@ -196,6 +200,52 @@ export interface ParsedCodeWorkspace {
   filePath: string;
   name: string;
   folders: Array<{ name: string; path: string }>;
+}
+
+export type UpdateInstallMode =
+  | "appimage"
+  | "win-portable"
+  | "win-installer"
+  | "linux-package"
+  | "archive"
+  | "external";
+
+export interface UpdateReleaseInfo {
+  version: string;
+  tagName: string;
+  name: string;
+  releaseNotes: string;
+  publishedAt?: string;
+  releaseUrl: string;
+  assetName?: string;
+  assetUrl?: string;
+  assetSizeBytes?: number;
+  checksumsUrl?: string;
+  installMode: UpdateInstallMode;
+}
+
+export type UpdatePhase =
+  | "idle"
+  | "checking"
+  | "up-to-date"
+  | "available"
+  | "downloading"
+  | "verifying"
+  | "installing"
+  | "ready"
+  | "error";
+
+export interface UpdateStatusState {
+  phase: UpdatePhase;
+  currentVersion: string;
+  lastCheckedAt?: string;
+  progress?: number;
+  receivedBytes?: number;
+  totalBytes?: number;
+  release?: UpdateReleaseInfo;
+  downloadedFilePath?: string;
+  message?: string;
+  error?: string;
 }
 
 export interface DevDockBridge {
@@ -246,6 +296,10 @@ export interface DevDockBridge {
   importBackup: () => Promise<{ ok: boolean; data?: DevDockData; fileName?: string; error?: string }>;
   moveDirectory: (fromDir: string, toDir: string) => Promise<{ ok: boolean; error?: string }>;
   resetAllData: () => Promise<DevDockData>;
+  getUpdateStatus: () => Promise<UpdateStatusState>;
+  checkForUpdates: (userInitiated?: boolean) => Promise<UpdateStatusState>;
+  downloadAndInstallUpdate: () => Promise<{ ok: boolean; error?: string; message?: string }>;
+  onUpdateStatus: (callback: (state: UpdateStatusState) => void) => () => void;
 }
 
 declare global {

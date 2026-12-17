@@ -1,9 +1,6 @@
 import AppKit
 import Foundation
 import Observation
-#if canImport(WidgetKit)
-import WidgetKit
-#endif
 
 @MainActor
 @Observable
@@ -36,6 +33,13 @@ public final class DevDockStore {
     public var loadingWorkflowProjectIds: Set<String> = []
     public var workflowErrorsByProjectId: [String: String] = [:]
     public var lastBannerMessage: BannerMessage?
+
+    public var updateStatus: AppUpdateStatus = .idle
+    public var availableUpdate: AppReleaseInfo?
+    public var autoCheckUpdates: Bool = true
+    public var skippedUpdateVersion: String?
+    public var lastUpdateCheckAt: Date?
+    public var showUpdateSheet: Bool = false
 
     public var projectsRootDirectory: String = ""
     public var organizeByWorkspace: Bool = true
@@ -100,6 +104,15 @@ public final class DevDockStore {
         activityLogs = try database.fetchActivityLogs()
         projectsRootDirectory = (try? database.getSetting(forKey: "projects_root_directory")) ?? ""
         organizeByWorkspace = ((try? database.getSetting(forKey: "organize_by_workspace")) ?? "true") != "false"
+        autoCheckUpdates = ((try? database.getSetting(forKey: "auto_check_updates")) ?? "true") != "false"
+        let savedSkipped = (try? database.getSetting(forKey: "skipped_update_version"))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        skippedUpdateVersion = (savedSkipped?.isEmpty == false) ? savedSkipped : nil
+        if let rawChecked = try? database.getSetting(forKey: "last_update_check_at"),
+           let ts = Double(rawChecked) {
+            lastUpdateCheckAt = Date(timeIntervalSince1970: ts)
+        } else {
+            lastUpdateCheckAt = nil
+        }
         if let rawWidget = try? database.getSetting(forKey: "widget_configuration"),
            let data = rawWidget.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(WidgetConfiguration.self, from: data) {
@@ -107,7 +120,6 @@ public final class DevDockStore {
         } else {
             widgetConfig = WidgetConfiguration()
         }
-        syncDesktopWidgetSnapshot()
     }
 
     private func seedDefaultsIfNeeded() throws {
@@ -461,8 +473,10 @@ public final class DevDockStore {
         ideId: String? = nil,
         gitHubAccountId: String? = nil,
         tags: [String] = [],
-        notes: String = ""
+        notes: String = "",
+        landingPageUrl: String? = nil
     ) throws -> Project {
+        let trimmedLanding = landingPageUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
         let project = Project(
             workspaceId: workspaceId,
             categoryId: categoryId,
@@ -474,7 +488,8 @@ public final class DevDockStore {
             gitHubAccountId: gitHubAccountId,
             status: status,
             tags: tags,
-            notes: notes
+            notes: notes,
+            landingPageUrl: (trimmedLanding?.isEmpty == false) ? trimmedLanding : nil
         )
         try database.saveProject(project)
         if !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -495,7 +510,6 @@ public final class DevDockStore {
             detail: "Status: \(project.status.displayName)"
         )
         projects = try database.fetchProjects()
-        syncDesktopWidgetSnapshot()
         return project
     }
 
@@ -513,7 +527,6 @@ public final class DevDockStore {
             )
         }
         projects = try database.fetchProjects()
-        syncDesktopWidgetSnapshot()
     }
 
     public func toggleFavorite(_ project: Project) throws {
@@ -522,7 +535,6 @@ public final class DevDockStore {
         updated.updatedAt = Date()
         try database.saveProject(updated)
         projects = try database.fetchProjects()
-        syncDesktopWidgetSnapshot()
     }
 
     public func moveProject(_ project: Project, toWorkspaceId targetWorkspaceId: String) throws {
@@ -541,7 +553,6 @@ public final class DevDockStore {
             detail: "Workspace updated"
         )
         projects = try database.fetchProjects()
-        syncDesktopWidgetSnapshot()
         lastBannerMessage = BannerMessage(
             title: "Moved \(updated.name)",
             detail: "Now in \(targetWorkspace.name)",
@@ -750,7 +761,6 @@ public final class DevDockStore {
                 detail: (ide.map { "in \($0.name)" } ?? "") + accountDetail
             )
             projects = try database.fetchProjects()
-            syncDesktopWidgetSnapshot()
             lastBannerMessage = BannerMessage(
                 title: "Launched \(project.name)",
                 detail: (ide.map { "Opened in \($0.name)" } ?? "Opened") + accountDetail,
@@ -787,6 +797,86 @@ public final class DevDockStore {
         } catch {
             lastBannerMessage = BannerMessage(title: "Terminal Launch Failed", detail: error.localizedDescription, isError: true)
         }
+    }
+
+    public func primaryRepositoryURL(for project: Project) -> URL? {
+        let repos = repositories(for: project.id)
+        if let repo = repos.first(where: { $0.isPrimary }) ?? repos.first,
+           let url = normalizedExternalURL(repo.repositoryUrl) {
+            return url
+        }
+        if let link = links(for: project.id).first(where: { $0.type == .github }),
+           let url = normalizedExternalURL(link.url) {
+            return url
+        }
+        return nil
+    }
+
+    public func resolvedLandingPageURL(for project: Project) -> URL? {
+        if let explicit = project.landingPageUrl,
+           let url = normalizedExternalURL(explicit) {
+            return url
+        }
+        let webDeployments = deployments(for: project.id).filter { dep in
+            let lowerURL = dep.url.lowercased()
+            let lowerProvider = dep.provider.lowercased()
+            let isStoreOrRelease = lowerURL.contains("play.google.com")
+                || lowerURL.contains("apps.apple.com")
+                || lowerURL.contains("testflight.apple.com")
+                || lowerURL.contains("/releases")
+                || lowerProvider.contains("play store")
+                || lowerProvider.contains("app store")
+                || lowerProvider.contains("testflight")
+            return !isStoreOrRelease && normalizedExternalURL(dep.url) != nil
+        }
+        if let preferred = webDeployments.first(where: {
+            $0.provider.caseInsensitiveCompare("Deployed URL") == .orderedSame
+                || $0.environmentType.caseInsensitiveCompare("Production") == .orderedSame
+        }) ?? webDeployments.first,
+           let url = normalizedExternalURL(preferred.url) {
+            return url
+        }
+        if let websiteLink = links(for: project.id).first(where: { $0.type == .liveWebsite }),
+           let url = normalizedExternalURL(websiteLink.url) {
+            return url
+        }
+        return nil
+    }
+
+    public func openProjectRepository(_ project: Project) {
+        guard let url = primaryRepositoryURL(for: project) else {
+            lastBannerMessage = BannerMessage(
+                title: "No Repository Linked",
+                detail: "Connect a GitHub repository in \(project.name) to open it from DevDock.",
+                isError: true
+            )
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    public func openProjectLandingPage(_ project: Project) {
+        guard let url = resolvedLandingPageURL(for: project) else {
+            lastBannerMessage = BannerMessage(
+                title: "No Landing Page Set",
+                detail: "Add a Landing Page URL in Project Settings or Deployments for \(project.name).",
+                isError: true
+            )
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func normalizedExternalURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.contains("://") {
+            return URL(string: trimmed)
+        }
+        if trimmed.contains(".") {
+            return URL(string: "https://\(trimmed)")
+        }
+        return nil
     }
 
     public func refreshLocalGitStatus(for project: Project) async {
@@ -1240,7 +1330,6 @@ public final class DevDockStore {
         )
         try database.saveProjectNote(note)
         projectNotes = try database.fetchProjectNotes()
-        syncDesktopWidgetSnapshot()
         return note
     }
 
@@ -1249,7 +1338,6 @@ public final class DevDockStore {
         updated.updatedAt = Date()
         try database.saveProjectNote(updated)
         projectNotes = try database.fetchProjectNotes()
-        syncDesktopWidgetSnapshot()
     }
 
     public func toggleNotePin(_ note: ProjectNote) throws {
@@ -1258,16 +1346,14 @@ public final class DevDockStore {
         updated.updatedAt = Date()
         try database.saveProjectNote(updated)
         projectNotes = try database.fetchProjectNotes()
-        syncDesktopWidgetSnapshot()
     }
 
     public func deleteNote(_ note: ProjectNote) throws {
         try database.deleteProjectNote(id: note.id)
         projectNotes = try database.fetchProjectNotes()
-        syncDesktopWidgetSnapshot()
     }
 
-    // MARK: - Widgets & Status Bar Configuration
+    // MARK: - Status Bar Widget Configuration
 
     public func saveWidgetConfig(_ config: WidgetConfiguration) throws {
         let data = try JSONEncoder().encode(config)
@@ -1275,89 +1361,12 @@ public final class DevDockStore {
             try database.setSetting(json, forKey: "widget_configuration")
         }
         widgetConfig = config
-        syncDesktopWidgetSnapshot()
-    }
-
-    public func buildWidgetSnapshot() -> WidgetSnapshot {
-        let wsId = widgetConfig.desktopWorkspaceFilterId
-        let wsName = wsId.flatMap { id in workspaces.first(where: { $0.id == id })?.name }
-        let limit = max(1, widgetConfig.maxProjectsInDashboard)
-        let wsById = Dictionary(uniqueKeysWithValues: workspaces.map { ($0.id, $0) })
-        let ideById = Dictionary(uniqueKeysWithValues: ideConfigurations.map { ($0.id, $0) })
-
-        func mapProject(_ project: Project) -> WidgetProjectItem {
-            let ws = wsById[project.workspaceId]
-            let ide = project.ideId.flatMap { ideById[$0] }
-            return WidgetProjectItem(
-                id: project.id,
-                name: project.name,
-                workspaceId: project.workspaceId,
-                workspaceName: ws?.name ?? "Workspace",
-                workspaceColorHex: ws?.colorHex ?? "#3B82F6",
-                icon: project.icon,
-                openCount: project.openCount,
-                ideName: ide?.name,
-                hasDirectory: project.hasConfiguredDirectory
-            )
-        }
-
-        let selected = selectedProjects(ids: widgetConfig.desktopSelectedProjectIds).map(mapProject)
-        let mostOpened = mostOpenedProjects(limit: limit, workspaceId: wsId).map(mapProject)
-        let favorites = favoriteProjects(limit: limit, workspaceId: wsId).map(mapProject)
-        let recent = recentProjects(limit: limit, workspaceId: wsId).map(mapProject)
-        let notes = pinnedNotes(limit: 4, workspaceId: wsId).map { pair in
-            WidgetNoteItem(
-                id: pair.note.id,
-                projectId: pair.project.id,
-                projectName: pair.project.name,
-                title: pair.note.title,
-                content: pair.note.content,
-                colorHex: pair.note.colorHex,
-                isPinned: pair.note.isPinned,
-                updatedAt: pair.note.updatedAt
-            )
-        }
-
-        return WidgetSnapshot(
-            generatedAt: Date(),
-            workspaceFilterName: wsName,
-            showOpenCounts: widgetConfig.desktopShowOpenCounts,
-            sections: widgetConfig.dashboardSections,
-            mostOpened: mostOpened,
-            favorites: favorites,
-            recent: recent,
-            pinnedNotes: notes,
-            selectedProjects: selected
-        )
     }
 
     public func selectedProjects(ids: [String]) -> [Project] {
         guard !ids.isEmpty else { return [] }
         let byId = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0) })
         return ids.compactMap { byId[$0] }
-    }
-
-    public func syncDesktopWidgetSnapshot() {
-        let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.path
-        let dbStd = URL(fileURLWithPath: database.databasePath).standardizedFileURL.path
-        guard !dbStd.hasPrefix(tempRoot), !dbStd.hasPrefix("/private/tmp/"), !dbStd.hasPrefix("/tmp/") else {
-            return
-        }
-
-        let snapshot = buildWidgetSnapshot()
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(snapshot) else { return }
-
-        for url in WidgetSnapshot.snapshotURLs() {
-            let dir = url.deletingLastPathComponent()
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try? data.write(to: url, options: .atomic)
-        }
-
-        #if canImport(WidgetKit)
-        WidgetCenter.shared.reloadAllTimelines()
-        #endif
     }
 
     public func mostOpenedProjects(limit: Int = 5, workspaceId: String? = nil) -> [Project] {
@@ -1454,6 +1463,123 @@ public final class DevDockStore {
             }
         }
         return (seenFullNames.count, openPRs, openIssues)
+    }
+
+    // MARK: - In-App Updates
+
+    public var currentAppVersion: String {
+        AppUpdateService.currentAppVersion()
+    }
+
+    public func setAutoCheckUpdates(_ enabled: Bool) {
+        autoCheckUpdates = enabled
+        try? database.setSetting(enabled ? "true" : "false", forKey: "auto_check_updates")
+    }
+
+    public func skipAvailableUpdate() {
+        guard let release = availableUpdate else { return }
+        skippedUpdateVersion = release.version
+        try? database.setSetting(release.version, forKey: "skipped_update_version")
+        availableUpdate = nil
+        updateStatus = .upToDate(currentVersion: currentAppVersion, checkedAt: lastUpdateCheckAt ?? Date())
+        showUpdateSheet = false
+    }
+
+    public func checkForUpdatesOnLaunchIfNeeded() async {
+        guard autoCheckUpdates else { return }
+        if let last = lastUpdateCheckAt, Date().timeIntervalSince(last) < 6 * 60 * 60 {
+            return
+        }
+        await checkForUpdates(userInitiated: false)
+    }
+
+    public func checkForUpdates(userInitiated: Bool) async {
+        switch updateStatus {
+        case .checking, .downloading, .verifying, .installing, .relaunching:
+            if userInitiated {
+                showUpdateSheet = true
+            }
+            return
+        default:
+            break
+        }
+
+        updateStatus = .checking
+        do {
+            let result = try await AppUpdateService.checkForUpdates(currentVersion: currentAppVersion)
+            let now = Date()
+            lastUpdateCheckAt = now
+            try? database.setSetting(String(now.timeIntervalSince1970), forKey: "last_update_check_at")
+
+            if result.hasUpdate, let release = result.release {
+                if !userInitiated && skippedUpdateVersion == release.version {
+                    availableUpdate = nil
+                    updateStatus = .upToDate(currentVersion: currentAppVersion, checkedAt: now)
+                    return
+                }
+                availableUpdate = release
+                updateStatus = .available(release)
+                if userInitiated {
+                    showUpdateSheet = true
+                } else {
+                    lastBannerMessage = BannerMessage(
+                        title: "DevDock v\(release.version) Available",
+                        detail: "Open Settings or About to install the update.",
+                        isError: false
+                    )
+                }
+            } else {
+                availableUpdate = nil
+                updateStatus = .upToDate(currentVersion: currentAppVersion, checkedAt: now)
+                if userInitiated {
+                    lastBannerMessage = BannerMessage(
+                        title: "DevDock is Up to Date",
+                        detail: "You are running the latest version (v\(currentAppVersion)).",
+                        isError: false
+                    )
+                }
+            }
+        } catch {
+            if userInitiated {
+                updateStatus = .error(error.localizedDescription)
+                lastBannerMessage = BannerMessage(
+                    title: "Update Check Failed",
+                    detail: error.localizedDescription,
+                    isError: true
+                )
+            } else {
+                updateStatus = .idle
+            }
+        }
+    }
+
+    public func downloadAndInstallAvailableUpdate() async {
+        guard let release = availableUpdate else { return }
+        do {
+            let outcome = try await AppUpdateService.downloadAndInstall(release: release) { [weak self] stage in
+                Task { @MainActor [weak self] in
+                    self?.updateStatus = stage
+                }
+            }
+            switch outcome {
+            case .relaunching:
+                try? await Task.sleep(for: .milliseconds(350))
+                NSApp.terminate(nil)
+            case .openedExternalInstaller(let fileURL):
+                lastBannerMessage = BannerMessage(
+                    title: "Installer Opened",
+                    detail: "Opened \(fileURL.lastPathComponent) to complete the update.",
+                    isError: false
+                )
+            }
+        } catch {
+            updateStatus = .error(error.localizedDescription)
+            lastBannerMessage = BannerMessage(
+                title: "Update Failed",
+                detail: error.localizedDescription,
+                isError: true
+            )
+        }
     }
 }
 

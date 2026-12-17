@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-VER="${1:-1.1.0}"
+VER="${1:-1.1.1}"
 TAG="v${VER}"
 OUT_FILE="${ROOT_DIR}/dist/RELEASE_NOTES.md"
 SUMS_FILE="${ROOT_DIR}/dist/SHA256SUMS.txt"
@@ -32,7 +32,7 @@ Developer Workspace & Project Command Center for macOS, Windows, and Linux.
 ${CHANGES}
 
 ### Downloads
-- **macOS (Swift 6 + WidgetKit Desktop Widget)**: \`DevDock-${VER}.dmg\` · \`DevDock-${VER}-macOS.zip\`
+- **macOS (Swift 6 + Menu Bar Status Widget)**: \`DevDock-${VER}.dmg\` · \`DevDock-${VER}-macOS.zip\`
 - **Windows (x64 & ARM64)**: \`DevDock-${VER}-win-x64-setup.exe\` · \`DevDock-${VER}-win-arm64-setup.exe\` · \`DevDock-${VER}-win-x64-portable.exe\` · \`DevDock-${VER}-win-arm64-portable.exe\` · \`DevDock-${VER}-win-x64.msi\` · \`DevDock-${VER}-win-x64.zip\` · \`DevDock-${VER}-win-arm64.zip\`
 - **Linux (x64 & ARM64)**: \`DevDock-${VER}-linux-x86_64.AppImage\` · \`DevDock-${VER}-linux-arm64.AppImage\` · \`DevDock-${VER}-linux-amd64.deb\` · \`DevDock-${VER}-linux-arm64.deb\` · \`DevDock-${VER}-linux-x86_64.rpm\` · \`DevDock-${VER}-linux-aarch64.rpm\` · \`DevDock-${VER}-linux-x64.pacman\` · \`DevDock-${VER}-linux-x64.tar.gz\` · \`DevDock-${VER}-linux-arm64.tar.gz\`
 - **Checksums**: \`SHA256SUMS.txt\`
@@ -43,7 +43,7 @@ ${CHANGES}
 3. Go to **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway**.
 4. Confirm with Touch ID or your password, then click **Open**. This is a one-time step.
 
-> **Advanced / alternative:** After moving **DevDock.app** to **Applications**, you can clear the quarantine attribute in Terminal: `xattr -dr com.apple.quarantine /Applications/DevDock.app`
+> **Advanced / alternative:** After moving **DevDock.app** to **Applications**, you can clear the quarantine attribute in Terminal: \`xattr -dr com.apple.quarantine /Applications/DevDock.app\`
 
 ### Why this warning?
 DevDock is open source and not notarized because notarization requires a paid Apple Developer membership (\$99/yr). macOS Gatekeeper stays fully enabled.

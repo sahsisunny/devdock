@@ -356,3 +356,16 @@ body,
   color: var(--text-primary);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
+
+@keyframes devdock-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: devdock-spin 0.9s linear infinite;
+}

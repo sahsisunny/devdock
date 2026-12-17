@@ -34,7 +34,7 @@
       },
       {
         "title": "5. Network Access",
-        "body": "DevDock only makes outbound network requests to GitHub (api.github.com and github.com) when you connect an account or explicitly refresh GitHub Actions workflows and repository details."
+        "body": "DevDock only makes outbound network requests to GitHub (api.github.com and github.com) when you connect an account, refresh GitHub Actions workflows and repository details, or check for and download app updates."
       },
       {
         "title": "6. Your Data Controls",

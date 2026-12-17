@@ -20,6 +20,10 @@ struct StatusBarWidgetView: View {
     @State private var contentHeight: CGFloat = 340
     @State private var configHeight: CGFloat = 340
 
+    private var scale: CGFloat {
+        CGFloat(DevDockCore.WidgetConfiguration.clampedScale(store?.widgetConfig.statusBarWidgetScale ?? 1.0))
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -31,7 +35,6 @@ struct StatusBarWidgetView: View {
                     WidgetInlineConfigView(
                         store: store,
                         title: "Configure Status Bar",
-                        mode: .statusBar,
                         measuredHeight: $configHeight,
                         onDone: {
                             withAnimation(.easeInOut(duration: 0.18)) {
@@ -51,8 +54,17 @@ struct StatusBarWidgetView: View {
                 .frame(height: 220)
             }
         }
-        .frame(width: 360)
+        .frame(width: (360 * scale).rounded())
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func adjustStatusBarScale(_ delta: Double) {
+        guard let store else { return }
+        var updated = store.widgetConfig
+        updated.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(
+            updated.statusBarWidgetScale + delta
+        )
+        try? store.saveWidgetConfig(updated)
     }
 
     private var headerBar: some View {
@@ -76,6 +88,30 @@ struct StatusBarWidgetView: View {
             }
 
             Spacer(minLength: 4)
+
+            if store != nil {
+                HStack(spacing: 2) {
+                    Button {
+                        adjustStatusBarScale(-0.05)
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(DevDockIconButtonStyle(size: 22))
+                    .disabled(scale <= 0.851)
+                    .help("Decrease widget size")
+
+                    Button {
+                        adjustStatusBarScale(0.05)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(DevDockIconButtonStyle(size: 22))
+                    .disabled(scale >= 1.349)
+                    .help("Increase widget size")
+                }
+            }
 
             Button {
                 onOpenMainWindow()
@@ -149,6 +185,7 @@ struct StatusBarWidgetView: View {
                     notesLimit: min(limit, 5),
                     workspaceId: workspaceId,
                     showOpenCounts: showCounts,
+                    scale: scale,
                     onOpenProjectInApp: onOpenProjectInApp
                 )
                 .padding(12)
@@ -158,7 +195,7 @@ struct StatusBarWidgetView: View {
                     }
                 )
             }
-            .frame(height: min(max(contentHeight, 120), 440))
+            .frame(height: min(max(contentHeight, 120), (440 * scale).rounded()))
             .onPreferenceChange(WidgetContentHeightKey.self) { height in
                 if height > 0 {
                     contentHeight = height
@@ -184,10 +221,11 @@ private struct WidgetSectionsStack: View {
     let notesLimit: Int
     let workspaceId: String?
     let showOpenCounts: Bool
+    let scale: CGFloat
     let onOpenProjectInApp: (Project) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 14 * scale) {
             if !selectedProjects.isEmpty {
                 projectSection(
                     title: "Selected Projects",
@@ -264,6 +302,7 @@ private struct WidgetSectionsStack: View {
                         store: store,
                         project: project,
                         showOpenCount: showOpenCounts,
+                        scale: scale,
                         onOpenProjectInApp: onOpenProjectInApp
                     )
                 }
@@ -295,6 +334,7 @@ private struct WidgetSectionsStack: View {
                     WidgetPinnedNoteRow(
                         note: item.note,
                         project: item.project,
+                        scale: scale,
                         onInspectProject: { onOpenProjectInApp(item.project) }
                     )
                 }
@@ -307,6 +347,7 @@ private struct WidgetProjectRow: View {
     let store: DevDockStore
     let project: Project
     let showOpenCount: Bool
+    let scale: CGFloat
     let onOpenProjectInApp: (Project) -> Void
 
     @State private var isHovered = false
@@ -327,12 +368,12 @@ private struct WidgetProjectRow: View {
             Button {
                 onOpenProjectInApp(project)
             } label: {
-                HStack(spacing: 8) {
-                    IconBadge(systemImage: project.icon, color: accentColor, size: 26)
+                HStack(spacing: 8 * scale) {
+                    IconBadge(systemImage: project.icon, color: accentColor, size: 26 * scale)
 
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(project.name)
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: 12.5 * scale, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
 
@@ -342,12 +383,12 @@ private struct WidgetProjectRow: View {
                                     .fill(Color(hex: workspace.colorHex))
                                     .frame(width: 6, height: 6)
                                 Text(workspace.name)
-                                    .font(.system(size: 10.5))
+                                    .font(.system(size: 10.5 * scale))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             } else {
                                 Text(project.status.name)
-                                    .font(.system(size: 10.5))
+                                    .font(.system(size: 10.5 * scale))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -370,6 +411,9 @@ private struct WidgetProjectRow: View {
                     .help("\(project.openCount) \(project.openCount == 1 ? "open" : "opens")")
             }
 
+            let repoURL = store.primaryRepositoryURL(for: project)
+            let landingURL = store.resolvedLandingPageURL(for: project)
+
             HStack(spacing: 4) {
                 Button {
                     store.openProjectInIDE(project)
@@ -381,33 +425,27 @@ private struct WidgetProjectRow: View {
                         .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("Launch in IDE")
+                .help("Open in IDE")
 
                 Button {
-                    onOpenProjectInApp(project)
+                    store.openProjectRepository(project)
                 } label: {
-                    Image(systemName: "arrow.up.forward.square")
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
                 }
                 .buttonStyle(DevDockIconButtonStyle(size: 24))
-                .help("Inspect in App")
+                .disabled(repoURL == nil)
+                .opacity(repoURL == nil ? 0.45 : 1.0)
+                .help(repoURL != nil ? "Open Repository" : "No repository linked")
 
                 Button {
-                    store.openProjectInFinder(project)
+                    store.openProjectLandingPage(project)
                 } label: {
-                    Image(systemName: "folder")
+                    Image(systemName: "globe")
                 }
                 .buttonStyle(DevDockIconButtonStyle(size: 24))
-                .disabled(!project.hasConfiguredDirectory)
-                .help("Reveal in Finder")
-
-                Button {
-                    store.openProjectInTerminal(project)
-                } label: {
-                    Image(systemName: "terminal")
-                }
-                .buttonStyle(DevDockIconButtonStyle(size: 24))
-                .disabled(!project.hasConfiguredDirectory)
-                .help("Open in Terminal")
+                .disabled(landingURL == nil)
+                .opacity(landingURL == nil ? 0.45 : 1.0)
+                .help(landingURL != nil ? "Open Landing Page" : "No landing page URL set")
             }
         }
         .padding(.horizontal, 8)
@@ -429,6 +467,7 @@ private struct WidgetProjectRow: View {
 private struct WidgetPinnedNoteRow: View {
     let note: ProjectNote
     let project: Project
+    let scale: CGFloat
     let onInspectProject: () -> Void
 
     @State private var copied = false
@@ -449,18 +488,18 @@ private struct WidgetPinnedNoteRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(note.title)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 12 * scale, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         Text("·")
                             .foregroundStyle(.secondary)
                         Text(project.name)
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.system(size: 10.5 * scale, weight: .medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Text(previewText)
-                        .font(.system(size: 11))
+                        .font(.system(size: 11 * scale))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -505,31 +544,27 @@ private struct WidgetPinnedNoteRow: View {
 // MARK: - Inline Quick Configuration Panel
 
 private struct WidgetInlineConfigView: View {
-    enum Mode {
-        case statusBar
-        case dashboard
-    }
-
     let store: DevDockStore
     let title: String
-    let mode: Mode
     @Binding var measuredHeight: CGFloat
     let onDone: () -> Void
 
-    private var limitOptions: [Int] {
-        mode == .statusBar ? [3, 5, 8, 10] : [3, 4, 6, 8]
-    }
+    private let limitOptions: [Int] = [3, 5, 8, 10]
 
     private var activeSections: [WidgetSectionKind] {
-        mode == .statusBar ? store.widgetConfig.statusBarSections : store.widgetConfig.dashboardSections
+        store.widgetConfig.statusBarSections
     }
 
     private var activeLimit: Int {
-        mode == .statusBar ? store.widgetConfig.maxProjectsInStatusBar : store.widgetConfig.maxProjectsInDashboard
+        store.widgetConfig.maxProjectsInStatusBar
+    }
+
+    private var activeScale: Double {
+        DevDockCore.WidgetConfiguration.clampedScale(store.widgetConfig.statusBarWidgetScale)
     }
 
     private var activeSelectedIds: [String] {
-        mode == .statusBar ? store.widgetConfig.statusBarSelectedProjectIds : store.widgetConfig.desktopSelectedProjectIds
+        store.widgetConfig.statusBarSelectedProjectIds
     }
 
     private var availableProjects: [Project] {
@@ -633,6 +668,46 @@ private struct WidgetInlineConfigView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
+                        Text("Widget Size")
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        HStack(spacing: 6) {
+                            Button {
+                                updateConfig { config in
+                                    config.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(config.statusBarWidgetScale - 0.05)
+                                }
+                            } label: {
+                                Image(systemName: "minus")
+                            }
+                            .buttonStyle(DevDockIconButtonStyle(size: 22))
+                            .disabled(activeScale <= 0.851)
+
+                            Button {
+                                updateConfig { config in
+                                    config.statusBarWidgetScale = 1.0
+                                }
+                            } label: {
+                                Text("\(Int((activeScale * 100).rounded()))%")
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .frame(minWidth: 38)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Reset to 100%")
+
+                            Button {
+                                updateConfig { config in
+                                    config.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(config.statusBarWidgetScale + 0.05)
+                                }
+                            } label: {
+                                Image(systemName: "plus")
+                            }
+                            .buttonStyle(DevDockIconButtonStyle(size: 22))
+                            .disabled(activeScale >= 1.349)
+                        }
+                    }
+
+                    HStack {
                         Text("Max Projects")
                             .font(.system(size: 12, weight: .medium))
                         Spacer()
@@ -688,27 +763,19 @@ private struct WidgetInlineConfigView: View {
 
     private func toggleSelectedProject(_ projectId: String) {
         updateConfig { config in
-            var ids = mode == .statusBar ? config.statusBarSelectedProjectIds : config.desktopSelectedProjectIds
+            var ids = config.statusBarSelectedProjectIds
             if let idx = ids.firstIndex(of: projectId) {
                 ids.remove(at: idx)
             } else {
                 ids.append(projectId)
             }
-            if mode == .statusBar {
-                config.statusBarSelectedProjectIds = ids
-            } else {
-                config.desktopSelectedProjectIds = ids
-            }
+            config.statusBarSelectedProjectIds = ids
         }
     }
 
     private func clearSelectedProjects() {
         updateConfig { config in
-            if mode == .statusBar {
-                config.statusBarSelectedProjectIds = []
-            } else {
-                config.desktopSelectedProjectIds = []
-            }
+            config.statusBarSelectedProjectIds = []
         }
     }
 
@@ -723,7 +790,7 @@ private struct WidgetInlineConfigView: View {
             get: { activeSections.contains(section) },
             set: { isOn in
                 updateConfig { config in
-                    var current = mode == .statusBar ? config.statusBarSections : config.dashboardSections
+                    var current = config.statusBarSections
                     if isOn {
                         if !current.contains(section) {
                             current.append(section)
@@ -731,12 +798,7 @@ private struct WidgetInlineConfigView: View {
                     } else {
                         current.removeAll { $0 == section }
                     }
-                    let ordered = WidgetSectionKind.allCases.filter { current.contains($0) }
-                    if mode == .statusBar {
-                        config.statusBarSections = ordered
-                    } else {
-                        config.dashboardSections = ordered
-                    }
+                    config.statusBarSections = WidgetSectionKind.allCases.filter { current.contains($0) }
                 }
             }
         )
@@ -747,11 +809,7 @@ private struct WidgetInlineConfigView: View {
             get: { activeLimit },
             set: { newValue in
                 updateConfig { config in
-                    if mode == .statusBar {
-                        config.maxProjectsInStatusBar = newValue
-                    } else {
-                        config.maxProjectsInDashboard = newValue
-                    }
+                    config.maxProjectsInStatusBar = newValue
                 }
             }
         )
@@ -759,18 +817,10 @@ private struct WidgetInlineConfigView: View {
 
     private var workspaceFilterBinding: Binding<String?> {
         Binding(
-            get: {
-                mode == .statusBar
-                    ? store.widgetConfig.statusBarWorkspaceFilterId
-                    : store.widgetConfig.desktopWorkspaceFilterId
-            },
+            get: { store.widgetConfig.statusBarWorkspaceFilterId },
             set: { newValue in
                 updateConfig { config in
-                    if mode == .statusBar {
-                        config.statusBarWorkspaceFilterId = newValue
-                    } else {
-                        config.desktopWorkspaceFilterId = newValue
-                    }
+                    config.statusBarWorkspaceFilterId = newValue
                 }
             }
         )
@@ -778,18 +828,10 @@ private struct WidgetInlineConfigView: View {
 
     private var showOpenCountsBinding: Binding<Bool> {
         Binding(
-            get: {
-                mode == .statusBar
-                    ? store.widgetConfig.statusBarShowOpenCounts
-                    : store.widgetConfig.desktopShowOpenCounts
-            },
+            get: { store.widgetConfig.statusBarShowOpenCounts },
             set: { newValue in
                 updateConfig { config in
-                    if mode == .statusBar {
-                        config.statusBarShowOpenCounts = newValue
-                    } else {
-                        config.desktopShowOpenCounts = newValue
-                    }
+                    config.statusBarShowOpenCounts = newValue
                 }
             }
         )

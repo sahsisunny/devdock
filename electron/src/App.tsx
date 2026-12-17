@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  ArrowDownCircle,
   ArrowLeft,
   Box,
   Briefcase,
@@ -61,6 +62,7 @@ import {
 } from "lucide-react";
 import appCopy from "../../Resources/app-copy.json";
 import { ProjectNotesTab } from "./components/ProjectNotesTab";
+import { SoftwareUpdatesCard, UpdateModal } from "./components/UpdateModal";
 import type {
   AppearanceMode,
   ConnectedAccount,
@@ -77,6 +79,7 @@ import type {
   ProjectRepository,
   ProjectStatusItem,
   SuggestedDeploymentItem,
+  UpdateStatusState,
   WidgetConfiguration,
   WidgetSectionKind,
   Workspace
@@ -142,6 +145,38 @@ function ProfileIcon({ icon, size = 16, color }: { icon: string; size?: number; 
   }
 }
 
+function normalizeExternalUrl(raw?: string): string | null {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.includes(".")) return `https://${trimmed}`;
+  return null;
+}
+
+function resolveProjectLandingPageUrl(project: Project): string | null {
+  const explicit = normalizeExternalUrl(project.landingPageUrl);
+  if (explicit) return explicit;
+  const webDeployments = (project.deployments || []).filter((d) => {
+    const u = (d.url || "").toLowerCase();
+    const prov = (d.provider || "").toLowerCase();
+    const isStoreOrRelease =
+      u.includes("play.google.com") ||
+      u.includes("apps.apple.com") ||
+      u.includes("testflight.apple.com") ||
+      u.includes("/releases") ||
+      prov.includes("play store") ||
+      prov.includes("app store") ||
+      prov.includes("testflight");
+    return !isStoreOrRelease && Boolean(normalizeExternalUrl(d.url));
+  });
+  const preferred =
+    webDeployments.find((d) => d.provider === "Deployed URL" || d.environmentType === "Production") ||
+    webDeployments[0];
+  if (preferred) return normalizeExternalUrl(preferred.url);
+  const liveLink = (project.links || []).find((l) => /landing|website|live/i.test(l.title));
+  return normalizeExternalUrl(liveLink?.url);
+}
+
 function relativeTime(iso?: string): string {
   if (!iso) return "Never opened";
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -166,6 +201,11 @@ export default function App() {
   const [editingProfile, setEditingProfile] = useState<Workspace | null>(null);
   const [editingIDE, setEditingIDE] = useState<DevDockData["ides"][number] | null>(null);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateStatusState>({
+    phase: "idle",
+    currentVersion: window.devdock.appVersion
+  });
   const [toast, setToast] = useState<string | null>(null);
   const [toastHovered, setToastHovered] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -190,10 +230,17 @@ export default function App() {
     const unsubTrayData = window.devdock.onDataUpdatedFromTray((updated) => {
       setData(updated);
     });
+    void window.devdock.getUpdateStatus().then((initialUpdate) => {
+      setUpdateState(initialUpdate);
+    });
+    const unsubUpdateStatus = window.devdock.onUpdateStatus((nextState) => {
+      setUpdateState(nextState);
+    });
     return () => {
       unsubOpenProject();
       unsubOpenSettings();
       unsubTrayData();
+      unsubUpdateStatus();
     };
   }, []);
 
@@ -339,6 +386,39 @@ export default function App() {
     await persist({ ...data, appearanceMode: mode });
   };
 
+  const handleCheckForUpdates = async (userInitiated = true) => {
+    if (userInitiated) setShowUpdateModal(true);
+    const next = await window.devdock.checkForUpdates(userInitiated);
+    setUpdateState(next);
+  };
+
+  const handleDownloadAndInstallUpdate = async () => {
+    const res = await window.devdock.downloadAndInstallUpdate();
+    if (!res.ok && res.error) {
+      notify(res.error);
+    } else if (res.message) {
+      notify(res.message);
+    }
+  };
+
+  const handleSkipUpdateVersion = async (version: string) => {
+    await persist({ ...data, skippedUpdateVersion: version });
+    setShowUpdateModal(false);
+    setUpdateState((prev) => ({
+      ...prev,
+      phase: "up-to-date",
+      release: undefined,
+      message: `v${version} was skipped.`
+    }));
+    notify(`Skipped DevDock v${version}.`);
+  };
+
+  const hasVisibleUpdate = Boolean(
+    updateState.release &&
+      updateState.phase !== "up-to-date" &&
+      data.skippedUpdateVersion !== updateState.release.version
+  );
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -416,6 +496,16 @@ export default function App() {
         </button>
 
         <div className="sidebar-section-label">About & Legal</div>
+        {hasVisibleUpdate && updateState.release && (
+          <button
+            className="sidebar-item"
+            style={{ color: "var(--accent)", fontWeight: 600 }}
+            onClick={() => setShowUpdateModal(true)}
+          >
+            <ArrowDownCircle size={16} />
+            <span>Update v{updateState.release.version}</span>
+          </button>
+        )}
         <button
           className={`sidebar-item ${!selectedProject && nav.kind === "about" ? "active" : ""}`}
           onClick={() => {
@@ -657,6 +747,22 @@ export default function App() {
                                     : "Never opened"}
                                 </span>
                                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                  {(() => {
+                                    const landingUrl = resolveProjectLandingPageUrl(project);
+                                    return (
+                                      <button
+                                        className="btn btn-compact"
+                                        disabled={!landingUrl}
+                                        style={{ opacity: landingUrl ? 1 : 0.4 }}
+                                        onClick={() => {
+                                          if (landingUrl) void window.devdock.openExternal(landingUrl);
+                                        }}
+                                        title={landingUrl ? `Open Landing Page (${landingUrl})` : "No Landing Page URL set — configure in Project Settings"}
+                                      >
+                                        <Globe size={13} color={landingUrl ? "#0ea5e9" : "currentColor"} />
+                                      </button>
+                                    );
+                                  })()}
                                   <button
                                     className="btn btn-compact"
                                     onClick={() => void handleToggleFavorite(project)}
@@ -719,6 +825,9 @@ export default function App() {
               onThemeChange={handleThemeChange}
               onEditIDE={setEditingIDE}
               notify={notify}
+              updateState={updateState}
+              onCheckForUpdates={() => void handleCheckForUpdates(true)}
+              onOpenUpdateModal={() => setShowUpdateModal(true)}
             />
           )}
 
@@ -764,6 +873,24 @@ export default function App() {
                   <span style={{ color: "var(--text-secondary)", fontSize: 13 }}>Bundle ID</span>
                   <span style={{ fontSize: 13, fontFamily: "monospace" }}>{appCopy.app.bundleId}</span>
                 </div>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
+                {hasVisibleUpdate && updateState.release ? (
+                  <button className="btn btn-primary" onClick={() => setShowUpdateModal(true)}>
+                    <ArrowDownCircle size={14} />
+                    <span>Update to v{updateState.release.version}</span>
+                  </button>
+                ) : (
+                  <button
+                    className="btn"
+                    onClick={() => void handleCheckForUpdates(true)}
+                    disabled={updateState.phase === "checking"}
+                  >
+                    <RefreshCw size={14} />
+                    <span>{updateState.phase === "checking" ? "Checking…" : "Check for Updates"}</span>
+                  </button>
+                )}
               </div>
 
               <div style={{ display: "flex", justifyContent: "center", gap: 14, marginTop: 20 }}>
@@ -892,6 +1019,16 @@ export default function App() {
             await persist({ ...data, ides: nextIDEs });
             setEditingIDE(null);
           }}
+        />
+      )}
+
+      {showUpdateModal && (
+        <UpdateModal
+          updateState={updateState}
+          onClose={() => setShowUpdateModal(false)}
+          onCheckAgain={() => void handleCheckForUpdates(true)}
+          onInstall={() => void handleDownloadAndInstallUpdate()}
+          onSkipVersion={(ver) => void handleSkipUpdateVersion(ver)}
         />
       )}
 
@@ -1044,6 +1181,7 @@ function ProjectCommandCenter({
   const [draftIdeId, setDraftIdeId] = useState(project.ideId || "");
   const [draftGitHubAccountId, setDraftGitHubAccountId] = useState(project.gitHubAccountId || "");
   const [draftTagsText, setDraftTagsText] = useState(project.tags.join(", "));
+  const [draftLandingPageUrl, setDraftLandingPageUrl] = useState(project.landingPageUrl || "");
 
   const workspace = data.workspaces.find((w) => w.id === project.workspaceId);
   const category = data.categories.find((c) => c.id === project.categoryId);
@@ -1073,6 +1211,7 @@ function ProjectCommandCenter({
     setDraftIdeId(project.ideId || "");
     setDraftGitHubAccountId(project.gitHubAccountId || "");
     setDraftTagsText(project.tags.join(", "));
+    setDraftLandingPageUrl(project.landingPageUrl || "");
     if (project.directory) {
       void window.devdock.inspectGit(project.directory).then(setGit);
     } else {
@@ -1258,6 +1397,26 @@ function ProjectCommandCenter({
                 <ExternalLink size={14} />
               </button>
             )}
+            {(() => {
+              const landingUrl = resolveProjectLandingPageUrl(project);
+              return (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    if (landingUrl) {
+                      void window.devdock.openExternal(landingUrl);
+                    } else {
+                      setSelectedTab("Settings");
+                      setIsEditingSettings(true);
+                    }
+                  }}
+                  title={landingUrl ? `Open Landing Page (${landingUrl})` : "Set Landing Page URL in Project Settings"}
+                >
+                  <Globe size={14} />
+                  <span>Landing Page</span>
+                </button>
+              );
+            })()}
             <button className="btn btn-primary" onClick={onLaunch}>
               <Play size={13} fill="#fff" />
               <span>Open Project</span>
@@ -1953,6 +2112,14 @@ function ProjectCommandCenter({
                       onChange={(e) => setDraftTagsText(e.target.value)}
                     />
                   </FormRow>
+                  <FormRow label="Landing Page URL">
+                    <input
+                      className="input"
+                      placeholder="https://yourproject.com"
+                      value={draftLandingPageUrl}
+                      onChange={(e) => setDraftLandingPageUrl(e.target.value)}
+                    />
+                  </FormRow>
                   <div className="divider" />
                   <div className="row-between" style={{ justifyContent: "flex-end" }}>
                     <button
@@ -1973,7 +2140,8 @@ function ProjectCommandCenter({
                           directory: draftDirectory.trim(),
                           ideId: draftIdeId || undefined,
                           gitHubAccountId: draftGitHubAccountId || undefined,
-                          tags
+                          tags,
+                          landingPageUrl: draftLandingPageUrl.trim() || undefined
                         }));
                         setIsEditingSettings(false);
                         notify("Project settings saved.");
@@ -2066,6 +2234,26 @@ function ProjectCommandCenter({
                         ))}
                       </div>
                     )}
+                  </FormRow>
+                  <div className="divider" style={{ margin: "4px 0" }} />
+                  <FormRow label="Landing Page URL">
+                    {(() => {
+                      const landingUrl = resolveProjectLandingPageUrl(project);
+                      return landingUrl ? (
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 12.5, color: "#0ea5e9" }}>{landingUrl}</span>
+                          <button
+                            className="btn btn-compact"
+                            onClick={() => void window.devdock.openExternal(landingUrl)}
+                          >
+                            <Globe size={11} />
+                            <span>Open</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ color: "var(--text-secondary)" }}>Not configured</span>
+                      );
+                    })()}
                   </FormRow>
                 </div>
               )}
@@ -2370,6 +2558,7 @@ function ProjectEditorModal({
     existing?.ideId || ides.find((i) => i.isAvailable)?.id || ""
   );
   const [gitHubAccountId, setGitHubAccountId] = useState(existing?.gitHubAccountId || "");
+  const [landingPageUrl, setLandingPageUrl] = useState(existing?.landingPageUrl || "");
   const [tagsText, setTagsText] = useState(existing?.tags.join(", ") || "");
 
   return (
@@ -2605,6 +2794,14 @@ function ProjectEditorModal({
                   ))}
                 </select>
               </FormRow>
+              <FormRow label="Landing Page URL">
+                <input
+                  className="input"
+                  placeholder="https://yourproject.com (optional)"
+                  value={landingPageUrl}
+                  onChange={(e) => setLandingPageUrl(e.target.value)}
+                />
+              </FormRow>
               <FormRow label="Tags">
                 <input
                   className="input"
@@ -2650,6 +2847,7 @@ function ProjectEditorModal({
                       tags,
                       ideId: ideId || undefined,
                       gitHubAccountId: gitHubAccountId || undefined,
+                      landingPageUrl: landingPageUrl.trim() || undefined,
                       visibleTabs: existing?.visibleTabs,
                       repositories: existing?.repositories || [],
                       deployments: existing?.deployments || [],
@@ -2792,13 +2990,19 @@ function SettingsView({
   onPersist,
   onThemeChange,
   onEditIDE,
-  notify
+  notify,
+  updateState,
+  onCheckForUpdates,
+  onOpenUpdateModal
 }: {
   data: DevDockData;
   onPersist: (next: DevDockData) => Promise<void>;
   onThemeChange: (mode: AppearanceMode) => Promise<void>;
   onEditIDE: (ide: DevDockData["ides"][number]) => void;
   notify: (msg: string) => void;
+  updateState: UpdateStatusState;
+  onCheckForUpdates: () => void;
+  onOpenUpdateModal: () => void;
 }) {
   const [customIDEName, setCustomIDEName] = useState("");
   const [customIDEPath, setCustomIDEPath] = useState("");
@@ -2885,6 +3089,15 @@ function SettingsView({
           </p>
         </div>
       </div>
+
+      {/* 0. Software Updates */}
+      <SoftwareUpdatesCard
+        updateState={updateState}
+        autoCheckUpdates={data.autoCheckUpdates !== false}
+        onToggleAutoCheck={(enabled) => void onPersist({ ...data, autoCheckUpdates: enabled })}
+        onCheckForUpdates={onCheckForUpdates}
+        onOpenUpdateModal={onOpenUpdateModal}
+      />
 
       {/* 1. Appearance */}
       <div className="card">

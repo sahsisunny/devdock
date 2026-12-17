@@ -2,8 +2,75 @@ import AppKit
 import DevDockCore
 import SwiftUI
 
+@MainActor
+private final class DevDockURLRouter {
+    static let shared = DevDockURLRouter()
+
+    var store: DevDockStore?
+    var onInspectProject: ((String) -> Void)?
+    var onOpenDestination: ((SidebarDestination) -> Void)?
+    private var lastHandledKey: String?
+    private var lastHandledAt: Date = .distantPast
+
+    func handle(_ url: URL) {
+        guard url.scheme?.lowercased() == "devdock" else { return }
+
+        let now = Date()
+        let key = url.absoluteString
+        if lastHandledKey == key, now.timeIntervalSince(lastHandledAt) < 0.75 {
+            return
+        }
+        lastHandledKey = key
+        lastHandledAt = now
+
+        guard let store else { return }
+
+        let action = (url.host ?? "").lowercased()
+        let targetId = url.pathComponents.dropFirst().first ?? ""
+
+        switch action {
+        case "open":
+            if let project = store.projects.first(where: { $0.id == targetId }) {
+                let ideBundleId = project.ideId.flatMap { ideId in
+                    store.ideConfigurations.first(where: { $0.id == ideId })?.bundleIdentifier
+                }
+                store.openProjectInIDE(project)
+                NSApp.hide(nil)
+                if let ideBundleId {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        NSRunningApplication
+                            .runningApplications(withBundleIdentifier: ideBundleId)
+                            .first?
+                            .activate()
+                    }
+                }
+            }
+        case "inspect", "note":
+            if store.projects.contains(where: { $0.id == targetId }) {
+                onInspectProject?(targetId)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        case "settings":
+            onOpenDestination?(.settings)
+            NSApp.activate(ignoringOtherApps: true)
+        default:
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+}
+
+@MainActor
+private final class DevDockAppDelegate: NSObject, NSApplicationDelegate {
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            DevDockURLRouter.shared.handle(url)
+        }
+    }
+}
+
 @main
 struct DevDockApp: App {
+    @NSApplicationDelegateAdaptor(DevDockAppDelegate.self) private var appDelegate
     @State private var store: DevDockStore?
     @State private var initError: String?
     @State private var appearanceMode: AppearanceMode = .system
@@ -17,6 +84,7 @@ struct DevDockApp: App {
         do {
             let loadedStore = try DevDockStore()
             _store = State(initialValue: loadedStore)
+            DevDockURLRouter.shared.store = loadedStore
             if let savedMode = try? loadedStore.database.getSetting(forKey: "appearance_mode"),
                let mode = AppearanceMode(rawValue: savedMode) {
                 _appearanceMode = State(initialValue: mode)
@@ -52,8 +120,16 @@ struct DevDockApp: App {
                         requestedDestination: $requestedDestination
                     )
                     .task {
+                        DevDockURLRouter.shared.store = store
+                        DevDockURLRouter.shared.onInspectProject = { projectId in
+                            requestedProjectId = projectId
+                        }
+                        DevDockURLRouter.shared.onOpenDestination = { destination in
+                            requestedDestination = destination
+                        }
                         appearanceMode.applyToApplication()
                         ProjectSuggestionService.prewarm()
+                        await store.checkForUpdatesOnLaunchIfNeeded()
                     }
                     .onChange(of: appearanceMode) { _, newValue in
                         newValue.applyToApplication()
@@ -64,7 +140,14 @@ struct DevDockApp: App {
                         }
                     }
                     .onOpenURL { url in
-                        handleWidgetURL(url, store: store)
+                        DevDockURLRouter.shared.store = store
+                        DevDockURLRouter.shared.onInspectProject = { projectId in
+                            requestedProjectId = projectId
+                        }
+                        DevDockURLRouter.shared.onOpenDestination = { destination in
+                            requestedDestination = destination
+                        }
+                        DevDockURLRouter.shared.handle(url)
                     }
                 } else {
                     ContentUnavailableView(
@@ -78,8 +161,14 @@ struct DevDockApp: App {
             .frame(minWidth: 1080, minHeight: 680)
             .preferredColorScheme(resolvedColorScheme)
         }
-        .handlesExternalEvents(matching: ["*"])
+        .handlesExternalEvents(matching: ["inspect", "note", "settings"])
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    guard let store else { return }
+                    Task { await store.checkForUpdates(userInitiated: true) }
+                }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Project") {
                     showNewProjectSheet = true
@@ -113,30 +202,6 @@ struct DevDockApp: App {
             ?? NSImage()
         image.isTemplate = true
         return image
-    }
-
-    @MainActor
-    private func handleWidgetURL(_ url: URL, store: DevDockStore) {
-        guard url.scheme?.lowercased() == "devdock" else { return }
-        let action = (url.host ?? "").lowercased()
-        let targetId = url.pathComponents.dropFirst().first ?? ""
-
-        switch action {
-        case "open":
-            if let project = store.projects.first(where: { $0.id == targetId }) {
-                store.openProjectInIDE(project)
-            }
-        case "inspect", "note":
-            if store.projects.contains(where: { $0.id == targetId }) {
-                requestedProjectId = targetId
-                NSApp.activate(ignoringOtherApps: true)
-            }
-        case "configure-widgets":
-            requestedDestination = .settings
-            NSApp.activate(ignoringOtherApps: true)
-        default:
-            NSApp.activate(ignoringOtherApps: true)
-        }
     }
 }
 

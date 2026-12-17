@@ -128,6 +128,14 @@ public final class DatabaseManager: @unchecked Sendable {
             try applyMigrationV8()
             try recordMigration(version: 8)
         }
+        if currentVersion < 9 {
+            try applyMigrationV9()
+            try recordMigration(version: 9)
+        }
+    }
+
+    private func applyMigrationV9() throws {
+        try execute("ALTER TABLE projects ADD COLUMN landing_page_url TEXT;")
     }
 
     private func applyMigrationV8() throws {
@@ -850,7 +858,7 @@ public final class DatabaseManager: @unchecked Sendable {
         try queue.sync {
             let sql = """
             SELECT id, workspace_id, category_id, name, description, icon, directory, ide_id, github_account_id, status,
-                   is_favorite, tags_json, visible_tabs_json, start_date, notes, created_at, updated_at, last_opened_at, open_count
+                   is_favorite, tags_json, visible_tabs_json, start_date, notes, landing_page_url, created_at, updated_at, last_opened_at, open_count
             FROM projects
             ORDER BY is_favorite DESC, updated_at DESC;
             """
@@ -876,10 +884,11 @@ public final class DatabaseManager: @unchecked Sendable {
                         visibleTabs: visibleTabs,
                         startDate: parseDate(columnText(stmt, 13)),
                         notes: columnText(stmt, 14) ?? "",
-                        createdAt: parseDate(columnText(stmt, 15)) ?? Date(),
-                        updatedAt: parseDate(columnText(stmt, 16)) ?? Date(),
-                        lastOpenedAt: parseDate(columnText(stmt, 17)),
-                        openCount: Int(sqlite3_column_int(stmt, 18))
+                        landingPageUrl: columnText(stmt, 15),
+                        createdAt: parseDate(columnText(stmt, 16)) ?? Date(),
+                        updatedAt: parseDate(columnText(stmt, 17)) ?? Date(),
+                        lastOpenedAt: parseDate(columnText(stmt, 18)),
+                        openCount: Int(sqlite3_column_int(stmt, 19))
                     ))
                 }
                 return items
@@ -892,9 +901,9 @@ public final class DatabaseManager: @unchecked Sendable {
             let sql = """
             INSERT INTO projects (
                 id, workspace_id, category_id, name, description, icon, directory, ide_id, github_account_id,
-                status, is_favorite, tags_json, visible_tabs_json, start_date, notes, created_at, updated_at, last_opened_at, open_count
+                status, is_favorite, tags_json, visible_tabs_json, start_date, notes, landing_page_url, created_at, updated_at, last_opened_at, open_count
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 workspace_id = excluded.workspace_id,
                 category_id = excluded.category_id,
@@ -910,6 +919,7 @@ public final class DatabaseManager: @unchecked Sendable {
                 visible_tabs_json = excluded.visible_tabs_json,
                 start_date = excluded.start_date,
                 notes = excluded.notes,
+                landing_page_url = excluded.landing_page_url,
                 updated_at = excluded.updated_at,
                 last_opened_at = excluded.last_opened_at,
                 open_count = excluded.open_count;
@@ -930,10 +940,11 @@ public final class DatabaseManager: @unchecked Sendable {
                 bindText(stmt, 13, project.visibleTabs.map { encodeJSON($0) })
                 bindText(stmt, 14, project.startDate.map(formatDate))
                 bindText(stmt, 15, project.notes)
-                bindText(stmt, 16, formatDate(project.createdAt))
-                bindText(stmt, 17, formatDate(project.updatedAt))
-                bindText(stmt, 18, project.lastOpenedAt.map(formatDate))
-                sqlite3_bind_int(stmt, 19, Int32(project.openCount))
+                bindText(stmt, 16, project.landingPageUrl)
+                bindText(stmt, 17, formatDate(project.createdAt))
+                bindText(stmt, 18, formatDate(project.updatedAt))
+                bindText(stmt, 19, project.lastOpenedAt.map(formatDate))
+                sqlite3_bind_int(stmt, 20, Int32(project.openCount))
                 guard sqlite3_step(stmt) == SQLITE_DONE else {
                     throw DatabaseError.stepFailed(lastErrorMessage())
                 }

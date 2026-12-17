@@ -183,6 +183,7 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
     public var visibleTabs: [String]?
     public var startDate: Date?
     public var notes: String
+    public var landingPageUrl: String?
     public let createdAt: Date
     public var updatedAt: Date
     public var lastOpenedAt: Date?
@@ -204,6 +205,7 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
         visibleTabs: [String]? = nil,
         startDate: Date? = nil,
         notes: String = "",
+        landingPageUrl: String? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         lastOpenedAt: Date? = nil,
@@ -224,6 +226,7 @@ public struct Project: Identifiable, Codable, Hashable, Sendable {
         self.visibleTabs = visibleTabs
         self.startDate = startDate
         self.notes = notes
+        self.landingPageUrl = landingPageUrl
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.lastOpenedAt = lastOpenedAt
@@ -336,31 +339,26 @@ public enum WidgetSectionKind: String, CaseIterable, Codable, Identifiable, Send
 
 public struct WidgetConfiguration: Codable, Equatable, Sendable {
     public var showStatusBarWidget: Bool
-    public var showDashboardWidgets: Bool
     public var maxProjectsInStatusBar: Int
-    public var maxProjectsInDashboard: Int
     public var statusBarSections: [WidgetSectionKind]
-    public var dashboardSections: [WidgetSectionKind]
     public var statusBarWorkspaceFilterId: String?
-    public var desktopWorkspaceFilterId: String?
     public var statusBarShowOpenCounts: Bool
-    public var desktopShowOpenCounts: Bool
     public var statusBarSelectedProjectIds: [String]
-    public var desktopSelectedProjectIds: [String]
+    public var statusBarWidgetScale: Double
+
+    public static func clampedScale(_ value: Double, min minScale: Double = 0.85, max maxScale: Double = 1.35) -> Double {
+        let rounded = (value * 20).rounded() / 20
+        return Swift.min(Swift.max(rounded, minScale), maxScale)
+    }
 
     private enum CodingKeys: String, CodingKey {
         case showStatusBarWidget
-        case showDashboardWidgets
         case maxProjectsInStatusBar
-        case maxProjectsInDashboard
         case statusBarSections
-        case dashboardSections
         case statusBarWorkspaceFilterId
-        case desktopWorkspaceFilterId
         case statusBarShowOpenCounts
-        case desktopShowOpenCounts
         case statusBarSelectedProjectIds
-        case desktopSelectedProjectIds
+        case statusBarWidgetScale
         // Legacy keys for backward-compatible decoding
         case workspaceFilterId
         case showOpenCounts
@@ -368,30 +366,20 @@ public struct WidgetConfiguration: Codable, Equatable, Sendable {
 
     public init(
         showStatusBarWidget: Bool = true,
-        showDashboardWidgets: Bool = true,
         maxProjectsInStatusBar: Int = 5,
-        maxProjectsInDashboard: Int = 4,
         statusBarSections: [WidgetSectionKind] = [.mostOpened, .favorites, .pinnedNotes],
-        dashboardSections: [WidgetSectionKind] = [.mostOpened, .pinnedNotes],
         statusBarWorkspaceFilterId: String? = nil,
-        desktopWorkspaceFilterId: String? = nil,
         statusBarShowOpenCounts: Bool = true,
-        desktopShowOpenCounts: Bool = true,
         statusBarSelectedProjectIds: [String] = [],
-        desktopSelectedProjectIds: [String] = []
+        statusBarWidgetScale: Double = 1.0
     ) {
         self.showStatusBarWidget = showStatusBarWidget
-        self.showDashboardWidgets = showDashboardWidgets
         self.maxProjectsInStatusBar = maxProjectsInStatusBar
-        self.maxProjectsInDashboard = maxProjectsInDashboard
         self.statusBarSections = statusBarSections
-        self.dashboardSections = dashboardSections
         self.statusBarWorkspaceFilterId = statusBarWorkspaceFilterId
-        self.desktopWorkspaceFilterId = desktopWorkspaceFilterId
         self.statusBarShowOpenCounts = statusBarShowOpenCounts
-        self.desktopShowOpenCounts = desktopShowOpenCounts
         self.statusBarSelectedProjectIds = statusBarSelectedProjectIds
-        self.desktopSelectedProjectIds = desktopSelectedProjectIds
+        self.statusBarWidgetScale = Self.clampedScale(statusBarWidgetScale)
     }
 
     public init(from decoder: Decoder) throws {
@@ -400,32 +388,22 @@ public struct WidgetConfiguration: Codable, Equatable, Sendable {
         let legacyShowCounts = try c.decodeIfPresent(Bool.self, forKey: .showOpenCounts) ?? true
 
         showStatusBarWidget = try c.decodeIfPresent(Bool.self, forKey: .showStatusBarWidget) ?? true
-        showDashboardWidgets = try c.decodeIfPresent(Bool.self, forKey: .showDashboardWidgets) ?? true
         maxProjectsInStatusBar = try c.decodeIfPresent(Int.self, forKey: .maxProjectsInStatusBar) ?? 5
-        maxProjectsInDashboard = try c.decodeIfPresent(Int.self, forKey: .maxProjectsInDashboard) ?? 4
         statusBarSections = try c.decodeIfPresent([WidgetSectionKind].self, forKey: .statusBarSections) ?? [.mostOpened, .favorites, .pinnedNotes]
-        dashboardSections = try c.decodeIfPresent([WidgetSectionKind].self, forKey: .dashboardSections) ?? [.mostOpened, .pinnedNotes]
         statusBarWorkspaceFilterId = try c.decodeIfPresent(String.self, forKey: .statusBarWorkspaceFilterId) ?? legacyWorkspace
-        desktopWorkspaceFilterId = try c.decodeIfPresent(String.self, forKey: .desktopWorkspaceFilterId) ?? legacyWorkspace
         statusBarShowOpenCounts = try c.decodeIfPresent(Bool.self, forKey: .statusBarShowOpenCounts) ?? legacyShowCounts
-        desktopShowOpenCounts = try c.decodeIfPresent(Bool.self, forKey: .desktopShowOpenCounts) ?? legacyShowCounts
         statusBarSelectedProjectIds = try c.decodeIfPresent([String].self, forKey: .statusBarSelectedProjectIds) ?? []
-        desktopSelectedProjectIds = try c.decodeIfPresent([String].self, forKey: .desktopSelectedProjectIds) ?? []
+        statusBarWidgetScale = Self.clampedScale(try c.decodeIfPresent(Double.self, forKey: .statusBarWidgetScale) ?? 1.0)
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(showStatusBarWidget, forKey: .showStatusBarWidget)
-        try c.encode(showDashboardWidgets, forKey: .showDashboardWidgets)
         try c.encode(maxProjectsInStatusBar, forKey: .maxProjectsInStatusBar)
-        try c.encode(maxProjectsInDashboard, forKey: .maxProjectsInDashboard)
         try c.encode(statusBarSections, forKey: .statusBarSections)
-        try c.encode(dashboardSections, forKey: .dashboardSections)
         try c.encodeIfPresent(statusBarWorkspaceFilterId, forKey: .statusBarWorkspaceFilterId)
-        try c.encodeIfPresent(desktopWorkspaceFilterId, forKey: .desktopWorkspaceFilterId)
         try c.encode(statusBarShowOpenCounts, forKey: .statusBarShowOpenCounts)
-        try c.encode(desktopShowOpenCounts, forKey: .desktopShowOpenCounts)
         try c.encode(statusBarSelectedProjectIds, forKey: .statusBarSelectedProjectIds)
-        try c.encode(desktopSelectedProjectIds, forKey: .desktopSelectedProjectIds)
+        try c.encode(statusBarWidgetScale, forKey: .statusBarWidgetScale)
     }
 }

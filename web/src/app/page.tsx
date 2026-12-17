@@ -36,7 +36,7 @@ const HERO_HIGHLIGHTS = [
   { label: "Command Center", value: "5 Focused Tabs", note: "Overview · Notes · Deployments · Links · Settings" },
   { label: "Project Notes", value: "Interactive Checklists", note: "Templates, tags, colors & pinning" },
   { label: "Deployments", value: "GitHub Actions + Stores", note: "Smart Play Store, App Store & URL hints" },
-  { label: "Quick Launchers", value: "Desktop & Tray Widgets", note: "macOS WidgetKit + Menu Bar / System Tray" },
+  { label: "Quick Launchers", value: "Menu Bar & System Tray", note: "macOS Menu Bar Widget + OS System Tray" },
 ] as const;
 
 const PILLARS = [
@@ -57,7 +57,7 @@ const PILLARS = [
     points: [
       "Multiple color-coded notes per project",
       "Clickable `- [ ]` checklists, tags & templates",
-      "Pin notes straight to Desktop & Tray widgets",
+      "Pin notes straight to Menu Bar & Tray widgets",
     ],
     href: "#workbench",
     linkLabel: "Try interactive notes",
@@ -75,14 +75,14 @@ const PILLARS = [
   },
   {
     icon: LayoutGrid,
-    title: "Desktop & Status Widgets",
+    title: "Menu Bar & Tray Widgets",
     points: [
-      "Native macOS Desktop WidgetKit widget (Edit Widgets…)",
-      "macOS Menu Bar & Windows/Linux System Tray launcher",
-      "Independent Selected Projects, Most Opened & Favorites",
+      "macOS Menu Bar Status Widget with `-` / `+` size scaling",
+      "Windows & Linux OS System Tray quick launcher",
+      "One-click Open in IDE, Repository & Landing Page actions",
     ],
     href: "#download",
-    linkLabel: "Download v1.1.0",
+    linkLabel: "Download v1.1.1",
   },
 ];
 
@@ -112,8 +112,8 @@ const PLATFORM_COMPARISON = [
     manual: "Manual browser tabs",
   },
   {
-    feature: "Quick Launcher & Desktop Widget",
-    macos: "WidgetKit + Menu Bar Widget",
+    feature: "Quick Launcher & Status Widget",
+    macos: "Menu Bar Status Widget",
     electron: "OS System Tray Launcher",
     manual: "Dock / Taskbar clutter",
   },
@@ -136,7 +136,7 @@ const FEATURES = [
     icon: FolderKanban,
     title: "Streamlined 5-Tab Command Center",
     description:
-      "Clean Overview, Notes, Deployments, Links & Resources, and Settings tabs—with open-count tracking, git status inspection, and one-click Folder/Terminal actions.",
+      "Clean Overview, Notes, Deployments, Links & Resources, and Settings tabs—with dedicated Open in IDE, Repository, and Landing Page quick actions.",
   },
   {
     icon: Sparkles,
@@ -168,12 +168,12 @@ const FAQS = [
     a: "Never. Removing a project or profile from DevDock only removes its index entry from the local store. Your source code and folders remain untouched.",
   },
   {
-    q: "How do the macOS Desktop Widget and Status Bar / System Tray launchers work?",
-    a: "On macOS, right-click your Desktop → Edit Widgets… and search for DevDock to place Small, Medium, or Large widgets, or use the top-right Menu Bar icon. On Windows and Linux, DevDock creates a System Tray quick launcher. Each surface supports Selected Projects, Most Opened, Favorites, Recently Opened, and Pinned Notes.",
+    q: "How do the macOS Menu Bar Status Widget and System Tray launchers work?",
+    a: "On macOS, DevDock places an interactive Status Widget in your top-right Menu Bar with −/+ size scaling, Selected Projects, Most Opened, Favorites, Recently Opened, Pinned Notes, and three direct actions per project: Open in IDE, Open Repository, and Open Landing Page. On Windows and Linux, DevDock creates a matching System Tray launcher.",
   },
   {
     q: "What is the difference between the macOS and Windows / Linux editions?",
-    a: "macOS runs our native Swift 6 & SwiftUI app (with WidgetKit Desktop Widgets, Menu Bar Status Widget, and Apple Foundation Models on-device AI). Windows and Linux run our Electron desktop app with matching Profiles, Categories, Statuses, 5-tab Command Center, Interactive Notes, GitHub Actions, System Tray Quick Launcher, and IDE launching—without Apple-only AI features.",
+    a: "macOS runs our native Swift 6 & SwiftUI app (with Menu Bar Status Widget and Apple Foundation Models on-device AI). Windows and Linux run our Electron desktop app with matching Profiles, Categories, Statuses, 5-tab Command Center, Interactive Notes, GitHub Actions, System Tray Quick Launcher, and IDE launching—without Apple-only AI features.",
   },
   {
     q: "Which operating systems and IDEs are supported?",
@@ -261,7 +261,7 @@ export default async function HomePage() {
             <p className="hero-sub">
               Group local projects, <code>.code-workspace</code> manifests, interactive notes,
               GitHub Actions, and preferred IDEs into clean Profiles — native Swift 6 on macOS with
-              Desktop Widgets, and matching Electron builds on Windows &amp; Linux.
+              a Menu Bar Status Widget, and matching Electron builds on Windows &amp; Linux.
             </p>
 
             <SmartDownloadCTA release={release} />
@@ -309,7 +309,7 @@ export default async function HomePage() {
                 <h2>Explore the {release.tag} Command Center</h2>
                 <p>
                   Switch profiles, inspect live Git &amp; Actions state, toggle interactive checklist
-                  notes, or preview Desktop &amp; System Tray widgets.
+                  notes, or preview Menu Bar &amp; System Tray widgets.
                 </p>
               </div>
             </div>
@@ -370,7 +370,7 @@ export default async function HomePage() {
                       </ul>
                     </div>
                     <a href={pillar.href} className="pillar-footer">
-                      <span>{pillar.linkLabel}</span>
+                      <span>{pillar.href === "#download" ? `Download ${release.tag}` : pillar.linkLabel}</span>
                       <ArrowRight size={13} aria-hidden="true" />
                     </a>
                   </article>
@@ -496,8 +496,8 @@ export default async function HomePage() {
               <article className="card">
                 <h3>macOS (Native Swift 6)</h3>
                 <p style={{ marginBottom: "1rem" }}>
-                  Apple Silicon native binary with SwiftUI, Keychain, WidgetKit Desktop Widget,
-                  Menu Bar Status Widget, and on-device Apple Intelligence.
+                  Apple Silicon native binary with SwiftUI, Keychain, Menu Bar Status Widget, and
+                  on-device Apple Intelligence.
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
                   <a href={release.dmgUrl} className="btn btn-primary btn-sm">

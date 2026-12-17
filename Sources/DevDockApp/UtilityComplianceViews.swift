@@ -169,6 +169,35 @@ struct AboutDevDockView: View {
                 }
                 .frame(maxWidth: 480)
 
+                HStack(spacing: 10) {
+                    if let update = store.availableUpdate {
+                        Button {
+                            store.showUpdateSheet = true
+                        } label: {
+                            Label("Update to v\(update.version)", systemImage: "arrow.down.circle.fill")
+                        }
+                        .buttonStyle(DevDockPrimaryButtonStyle())
+                    } else {
+                        Button {
+                            Task { await store.checkForUpdates(userInitiated: true) }
+                        } label: {
+                            if case .checking = store.updateStatus {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.small)
+                                    Text("Checking…")
+                                }
+                            } else {
+                                Label("Check for Updates", systemImage: "arrow.clockwise")
+                            }
+                        }
+                        .buttonStyle(DevDockSecondaryButtonStyle())
+                        .disabled({
+                            if case .checking = store.updateStatus { return true }
+                            return false
+                        }())
+                    }
+                }
+
                 HStack(spacing: 18) {
                     AboutExternalLink(title: "Website", systemImage: "globe", urlString: SharedAppCopy.shared.app.links.website)
                     AboutExternalLink(title: "GitHub", systemImage: "chevron.left.forwardslash.chevron.right", urlString: SharedAppCopy.shared.app.links.github)

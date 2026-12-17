@@ -15,8 +15,15 @@ import type {
   ProjectNote,
   ProjectStatusItem,
   SuggestedDeploymentItem,
+  UpdateStatusState,
   WidgetConfiguration
 } from "../src/types";
+import {
+  checkForUpdates,
+  downloadAndInstallUpdate,
+  getUpdateStatus,
+  initUpdaterState
+} from "./updater";
 
 const execFileAsync = promisify(execFile);
 
@@ -275,6 +282,7 @@ function defaultData(): DevDockData {
     projectsRootDirectory: "",
     organizeByWorkspace: true,
     widgetConfig: { ...DEFAULT_WIDGET_CONFIG },
+    autoCheckUpdates: true,
     workspaces: profiles.map((p) => ({
       id: `ws-${p.name.toLowerCase()}`,
       name: p.name,
@@ -332,6 +340,9 @@ function loadStore(): DevDockData {
       projectsRootDirectory: parsed.projectsRootDirectory || "",
       organizeByWorkspace: parsed.organizeByWorkspace ?? true,
       widgetConfig: normalizeWidgetConfig(parsed.widgetConfig),
+      autoCheckUpdates: parsed.autoCheckUpdates ?? true,
+      skippedUpdateVersion: parsed.skippedUpdateVersion,
+      lastUpdateCheckAt: parsed.lastUpdateCheckAt,
       workspaces: parsed.workspaces || defaultData().workspaces,
       categories: parsed.categories?.length ? parsed.categories : DEFAULT_CATEGORIES,
       statuses: parsed.statuses?.length ? parsed.statuses : DEFAULT_STATUSES,
@@ -445,6 +456,45 @@ function launchProjectFromTray(projectId: string): void {
   }
 }
 
+function normalizeExternalUrl(raw?: string | null): string | null {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.includes(".")) return `https://${trimmed}`;
+  return null;
+}
+
+function resolveProjectRepoUrl(p: Project): string | null {
+  const primary = p.repositories.find((r) => r.isPrimary) || p.repositories[0];
+  if (primary?.repositoryUrl) return normalizeExternalUrl(primary.repositoryUrl);
+  const ghLink = p.links.find((l) => l.type === "Repository");
+  return normalizeExternalUrl(ghLink?.url);
+}
+
+function resolveProjectLandingUrl(p: Project): string | null {
+  const explicit = normalizeExternalUrl(p.landingPageUrl);
+  if (explicit) return explicit;
+  const webDeployments = p.deployments.filter((d) => {
+    const u = (d.url || "").toLowerCase();
+    const prov = (d.provider || "").toLowerCase();
+    const isStoreOrRelease =
+      u.includes("play.google.com") ||
+      u.includes("apps.apple.com") ||
+      u.includes("testflight.apple.com") ||
+      u.includes("/releases") ||
+      prov.includes("play store") ||
+      prov.includes("app store") ||
+      prov.includes("testflight");
+    return !isStoreOrRelease && Boolean(normalizeExternalUrl(d.url));
+  });
+  const preferred =
+    webDeployments.find((d) => d.provider === "Deployed URL" || d.environmentType === "Production") ||
+    webDeployments[0];
+  if (preferred) return normalizeExternalUrl(preferred.url);
+  const liveLink = p.links.find((l) => /landing|website|live/i.test(l.title));
+  return normalizeExternalUrl(liveLink?.url);
+}
+
 function syncTrayMenu(data: DevDockData): void {
   const cfg = normalizeWidgetConfig(data.widgetConfig);
   if (!cfg.showStatusBarWidget) {
@@ -470,6 +520,34 @@ function syncTrayMenu(data: DevDockData): void {
   const projectLabel = (p: Project): string =>
     cfg.statusBarShowOpenCounts ? `${p.name} (${p.openCount ?? 0}×)` : p.name;
 
+  const projectMenuItem = (p: Project): Electron.MenuItemConstructorOptions => {
+    const repoUrl = resolveProjectRepoUrl(p);
+    const landingUrl = resolveProjectLandingUrl(p);
+    return {
+      label: projectLabel(p),
+      submenu: [
+        {
+          label: "Open in IDE",
+          click: () => launchProjectFromTray(p.id)
+        },
+        {
+          label: "Open Repository",
+          enabled: Boolean(repoUrl),
+          click: () => {
+            if (repoUrl) void shell.openExternal(repoUrl);
+          }
+        },
+        {
+          label: "Open Landing Page",
+          enabled: Boolean(landingUrl),
+          click: () => {
+            if (landingUrl) void shell.openExternal(landingUrl);
+          }
+        }
+      ]
+    };
+  };
+
   const menuTemplate: Electron.MenuItemConstructorOptions[] = [
     {
       label: "Open DevDock",
@@ -493,10 +571,7 @@ function syncTrayMenu(data: DevDockData): void {
   if (selectedList.length > 0) {
     menuTemplate.push({ type: "separator" }, { label: "Selected Projects", enabled: false });
     for (const p of selectedList) {
-      menuTemplate.push({
-        label: projectLabel(p),
-        click: () => launchProjectFromTray(p.id)
-      });
+      menuTemplate.push(projectMenuItem(p));
     }
   }
 
@@ -512,7 +587,7 @@ function syncTrayMenu(data: DevDockData): void {
       if (items.length > 0) {
         menuTemplate.push({ type: "separator" }, { label: "Most Opened", enabled: false });
         for (const p of items) {
-          menuTemplate.push({ label: projectLabel(p), click: () => launchProjectFromTray(p.id) });
+          menuTemplate.push(projectMenuItem(p));
         }
       }
     } else if (section === "favorites") {
@@ -523,7 +598,7 @@ function syncTrayMenu(data: DevDockData): void {
       if (items.length > 0) {
         menuTemplate.push({ type: "separator" }, { label: "Favorites", enabled: false });
         for (const p of items) {
-          menuTemplate.push({ label: projectLabel(p), click: () => launchProjectFromTray(p.id) });
+          menuTemplate.push(projectMenuItem(p));
         }
       }
     } else if (section === "recent") {
@@ -533,7 +608,7 @@ function syncTrayMenu(data: DevDockData): void {
       if (items.length > 0) {
         menuTemplate.push({ type: "separator" }, { label: "Recently Opened", enabled: false });
         for (const p of items) {
-          menuTemplate.push({ label: projectLabel(p), click: () => launchProjectFromTray(p.id) });
+          menuTemplate.push(projectMenuItem(p));
         }
       }
     } else if (section === "pinned_notes") {
@@ -557,22 +632,6 @@ function syncTrayMenu(data: DevDockData): void {
         }
       }
     }
-  }
-
-  if (activeProjects.length > 0) {
-    menuTemplate.push(
-      { type: "separator" },
-      {
-        label: "Inspect Project",
-        submenu: activeProjects.slice(0, 15).map((p) => ({
-          label: p.name,
-          click: () => {
-            const win = focusMainWindow();
-            win.webContents.send("devdock:tray-open-project", p.id);
-          }
-        }))
-      }
-    );
   }
 
   appTray.setContextMenu(Menu.buildFromTemplate(menuTemplate));
@@ -613,8 +672,31 @@ function createWindow(): BrowserWindow {
 app.whenReady().then(() => {
   const initial = loadStore();
   nativeTheme.themeSource = initial.appearanceMode;
+  initUpdaterState(app.getVersion(), initial.lastUpdateCheckAt);
   createWindow();
   syncTrayMenu(initial);
+
+  if (initial.autoCheckUpdates !== false) {
+    const lastMs = initial.lastUpdateCheckAt ? Date.parse(initial.lastUpdateCheckAt) : 0;
+    const sixHoursMs = 6 * 60 * 60 * 1000;
+    if (!lastMs || Number.isNaN(lastMs) || Date.now() - lastMs >= sixHoursMs) {
+      setTimeout(() => {
+        const latest = loadStore();
+        void checkForUpdates({
+          currentVersion: app.getVersion(),
+          userInitiated: false,
+          skippedVersion: latest.skippedUpdateVersion,
+          onCheckedAt: (iso) => {
+            const cur = loadStore();
+            saveStore({ ...cur, lastUpdateCheckAt: iso });
+          },
+          onNotifyWindow: (state: UpdateStatusState) => {
+            mainWindow?.webContents.send("devdock:update-status", state);
+          }
+        });
+      }, 2500);
+    }
+  }
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -1295,4 +1377,34 @@ ipcMain.handle("devdock:reset-all-data", () => {
   const fresh = defaultData();
   saveStore(fresh);
   return fresh;
+});
+
+ipcMain.handle("devdock:get-update-status", () => getUpdateStatus());
+
+ipcMain.handle("devdock:check-for-updates", async (_event, userInitiated = true) => {
+  const store = loadStore();
+  return checkForUpdates({
+    currentVersion: app.getVersion(),
+    userInitiated,
+    skippedVersion: store.skippedUpdateVersion,
+    onCheckedAt: (iso) => {
+      const cur = loadStore();
+      saveStore({ ...cur, lastUpdateCheckAt: iso });
+    },
+    onNotifyWindow: (state: UpdateStatusState) => {
+      mainWindow?.webContents.send("devdock:update-status", state);
+    }
+  });
+});
+
+ipcMain.handle("devdock:download-install-update", async () => {
+  return downloadAndInstallUpdate({
+    currentVersion: app.getVersion(),
+    onNotifyWindow: (state: UpdateStatusState) => {
+      mainWindow?.webContents.send("devdock:update-status", state);
+    },
+    onQuitApp: () => {
+      app.quit();
+    }
+  });
 });
