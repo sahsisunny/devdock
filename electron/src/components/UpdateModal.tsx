@@ -283,20 +283,14 @@ export function UpdateModal({
 
               <div className="divider" />
 
-              <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 6 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-secondary)", marginBottom: 8 }}>
                 What's New
               </div>
-              <div
-                style={{
-                  maxHeight: 190,
-                  overflowY: "auto",
-                  fontSize: 12.5,
-                  lineHeight: 1.5,
-                  whiteSpace: "pre-wrap",
-                  color: "var(--text-primary)"
-                }}
-              >
-                {release.releaseNotes || "Bug fixes, refinements, and performance improvements."}
+              <div style={{ maxHeight: 200, overflowY: "auto", paddingRight: 4 }}>
+                <FormattedReleaseNotes
+                  notes={release.releaseNotes}
+                  releaseName={release.name}
+                />
               </div>
             </div>
 
@@ -422,6 +416,195 @@ export function UpdateModal({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+type ReleaseBlock =
+  | { kind: "heading"; text: string }
+  | { kind: "paragraph"; text: string }
+  | { kind: "bullet"; text: string; commitHash?: string };
+
+const STOP_HEADINGS = [
+  "downloads",
+  "installing devdock",
+  "why this warning",
+  "verify your download"
+];
+
+function parseReleaseNotes(raw: string, releaseName?: string): ReleaseBlock[] {
+  const blocks: ReleaseBlock[] = [];
+  let paragraph: string[] = [];
+  const normalizedTitle = (releaseName || "").trim().toLowerCase();
+
+  const flushParagraph = () => {
+    if (paragraph.length === 0) return;
+    const text = paragraph.join(" ").trim();
+    if (text) blocks.push({ kind: "paragraph", text });
+    paragraph = [];
+  };
+
+  for (const rawLine of raw.replace(/\r\n/g, "\n").split("\n")) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed === "---" || trimmed === "***" || trimmed === "___") {
+      flushParagraph();
+      continue;
+    }
+
+    if (trimmed.startsWith("#")) {
+      const heading = trimmed.replace(/^#+\s*/, "").trim();
+      const lower = heading.toLowerCase();
+      if (STOP_HEADINGS.some((stop) => lower.startsWith(stop))) {
+        flushParagraph();
+        break;
+      }
+      flushParagraph();
+      if (heading && lower !== normalizedTitle) {
+        blocks.push({ kind: "heading", text: heading });
+      }
+      continue;
+    }
+
+    if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      flushParagraph();
+      let body = trimmed.slice(2).trim();
+      let commitHash: string | undefined;
+      const hashMatch = body.match(/\s*\(([0-9a-f]{7,40})\)$/i);
+      if (hashMatch) {
+        commitHash = hashMatch[1].slice(0, 7);
+        body = body.slice(0, body.length - hashMatch[0].length).trim();
+      }
+      if (body) {
+        blocks.push({ kind: "bullet", text: body, commitHash });
+      }
+      continue;
+    }
+
+    if (trimmed.startsWith(">")) {
+      const quote = trimmed.replace(/^>\s*/, "").trim();
+      if (quote) paragraph.push(quote);
+      continue;
+    }
+
+    paragraph.push(trimmed);
+  }
+
+  flushParagraph();
+  return blocks;
+}
+
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  const parts = text.split(tokenRegex);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          style={{
+            fontFamily: "monospace",
+            fontSize: "0.9em",
+            padding: "1px 5px",
+            borderRadius: 4,
+            background: "var(--bg-hover)"
+          }}
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (linkMatch) {
+      return (
+        <a
+          key={idx}
+          href={linkMatch[2]}
+          onClick={(e) => {
+            e.preventDefault();
+            void window.devdock.openExternal(linkMatch[2]);
+          }}
+          style={{ color: "var(--accent)", textDecoration: "underline" }}
+        >
+          {linkMatch[1]}
+        </a>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function FormattedReleaseNotes({ notes, releaseName }: { notes: string; releaseName?: string }) {
+  const blocks = parseReleaseNotes(notes, releaseName);
+
+  if (blocks.length === 0) {
+    return (
+      <div style={{ fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+        Bug fixes, refinements, and performance improvements.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5, lineHeight: 1.5 }}>
+      {blocks.map((block, idx) => {
+        if (block.kind === "heading") {
+          return (
+            <div
+              key={idx}
+              style={{
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: "var(--text-primary)",
+                marginTop: idx === 0 ? 0 : 4
+              }}
+            >
+              {block.text}
+            </div>
+          );
+        }
+        if (block.kind === "paragraph") {
+          return (
+            <div key={idx} style={{ color: "var(--text-secondary)" }}>
+              {renderInlineMarkdown(block.text)}
+            </div>
+          );
+        }
+        return (
+          <div key={idx} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+            <span
+              style={{
+                width: 5,
+                height: 5,
+                borderRadius: 999,
+                background: "var(--accent)",
+                marginTop: 7,
+                flexShrink: 0
+              }}
+            />
+            <div style={{ flex: 1, minWidth: 0, color: "var(--text-primary)" }}>
+              <span>{renderInlineMarkdown(block.text)}</span>
+              {block.commitHash && (
+                <span
+                  style={{
+                    marginLeft: 6,
+                    fontSize: 10.5,
+                    fontFamily: "monospace",
+                    padding: "1px 5px",
+                    borderRadius: 4,
+                    background: "var(--bg-hover)",
+                    color: "var(--text-secondary)"
+                  }}
+                >
+                  {block.commitHash}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

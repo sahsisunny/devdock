@@ -35,10 +35,11 @@ export interface ReleaseInfo {
   linuxTarUrl: string;
   linuxTarArm64Url: string;
   checksumsUrl: string;
+  releaseChanges: string[];
   allAssets: ReleaseAssetItem[];
 }
 
-const FALLBACK_VERSION = "1.1.1";
+const FALLBACK_VERSION = "1.1.2";
 const FALLBACK_TAG = `v${FALLBACK_VERSION}`;
 
 const FALLBACK_ASSET_NAMES = [
@@ -65,6 +66,45 @@ const FALLBACK_ASSET_NAMES = [
 
 function fallbackAssetUrl(name: string): string {
   return `https://github.com/sahsisunny/devdock/releases/download/${FALLBACK_TAG}/${name}`;
+}
+
+const FALLBACK_CHANGES: string[] = [
+  "Readable formatted What's New release notes in both macOS and Electron in-app updaters",
+  "Fixed automatic macOS app termination and relaunch after installing an update",
+  "Dedicated Landing Page URL field and one-click Landing Page buttons across cards, Command Center, Menu Bar, and System Tray",
+  "Streamlined 3-action Menu Bar & Tray quick launchers (Open in IDE, Open Repository, Open Landing Page) plus − / + Menu Bar scaling",
+];
+
+function extractReleaseChanges(body?: string | null): string[] {
+  if (!body) return FALLBACK_CHANGES;
+  const bullets: string[] = [];
+  let stop = false;
+  for (const rawLine of body.replace(/\r\n/g, "\n").split("\n")) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith("#")) {
+      const lower = trimmed.replace(/^#+\s*/, "").toLowerCase();
+      if (
+        lower.startsWith("downloads") ||
+        lower.startsWith("installing") ||
+        lower.startsWith("why this warning") ||
+        lower.startsWith("verify")
+      ) {
+        stop = true;
+      }
+      continue;
+    }
+    if (stop) break;
+    if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      const cleaned = trimmed
+        .slice(2)
+        .replace(/\s*\([0-9a-f]{7,40}\)$/i, "")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/`([^`]+)`/g, "$1")
+        .trim();
+      if (cleaned) bullets.push(cleaned);
+    }
+  }
+  return bullets.length > 0 ? bullets : FALLBACK_CHANGES;
 }
 
 const FALLBACK_RELEASE: ReleaseInfo = {
@@ -98,6 +138,7 @@ const FALLBACK_RELEASE: ReleaseInfo = {
   linuxTarUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-x64.tar.gz`),
   linuxTarArm64Url: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}-linux-arm64.tar.gz`),
   checksumsUrl: fallbackAssetUrl("SHA256SUMS.txt"),
+  releaseChanges: FALLBACK_CHANGES,
   allAssets: FALLBACK_ASSET_NAMES.map((name) => ({
     name,
     url: fallbackAssetUrl(name),
@@ -115,9 +156,10 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
     const res = await fetch("https://api.github.com/repos/sahsisunny/devdock/releases/latest", {
       headers: {
         Accept: "application/vnd.github+json",
-        "User-Agent": "DevDock-Web/1.0",
+        "User-Agent": "DevDock-Web/1.1.2",
       },
-      next: { revalidate: 300 },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
     });
 
     if (!res.ok) {
@@ -128,6 +170,7 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
       tag_name?: string;
       published_at?: string;
       html_url?: string;
+      body?: string;
       assets?: Array<{ name: string; browser_download_url: string; size?: number }>;
     };
 
@@ -189,6 +232,7 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
       linuxTarUrl: tarAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxTarUrl : fallbackUrl),
       linuxTarArm64Url: tarArm64Asset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxTarArm64Url : fallbackUrl),
       checksumsUrl: sumAsset?.browser_download_url ?? FALLBACK_RELEASE.checksumsUrl,
+      releaseChanges: extractReleaseChanges(data.body),
       allAssets: assets.length > 0
         ? assets.map((a) => ({
             name: a.name,

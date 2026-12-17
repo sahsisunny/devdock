@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-VER="${1:-1.1.1}"
+VER="${1:-1.1.2}"
 TAG="v${VER}"
 OUT_FILE="${ROOT_DIR}/dist/RELEASE_NOTES.md"
 SUMS_FILE="${ROOT_DIR}/dist/SHA256SUMS.txt"

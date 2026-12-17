@@ -730,5 +730,23 @@ struct DevDockCoreTests {
         """)
         #expect(sums["DevDock-1.2.0-macOS.zip"] == digest)
         #expect(sums["DevDock-1.2.0.dmg"] == "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+
+        let parsed = AppUpdateService.parseReleaseNotes("""
+        ## DevDock v1.1.1
+
+        Developer Workspace & Project Command Center for macOS, Windows, and Linux.
+
+        ### What's Changed
+        - Align **Swift** & Electron with `Landing Page` actions (85fd150)
+        - Fix menu bar status icon contrast
+
+        ### Downloads
+        - `DevDock-1.1.1.dmg`
+        """, releaseTitle: "DevDock v1.1.1")
+        #expect(parsed.count == 4)
+        #expect(parsed[0] == .paragraph("Developer Workspace & Project Command Center for macOS, Windows, and Linux."))
+        #expect(parsed[1] == .heading("What's Changed"))
+        #expect(parsed[2] == .bullet(text: "Align **Swift** & Electron with `Landing Page` actions", commitHash: "85fd150"))
+        #expect(parsed[3] == .bullet(text: "Fix menu bar status icon contrast", commitHash: nil))
     }
 }

@@ -185,7 +185,7 @@ function detectLinuxPackageHints(): { hasDpkg: boolean; hasRpm: boolean; hasPacm
 
 let currentState: UpdateStatusState = {
   phase: "idle",
-  currentVersion: "1.1.1"
+  currentVersion: "1.1.2"
 };
 
 export function initUpdaterState(currentVersion: string, lastCheckedAt?: string): void {
@@ -497,6 +497,15 @@ export async function downloadAndInstallUpdate(options: {
         stdio: "ignore"
       });
       child.unref();
+      emitState(
+        {
+          ...currentState,
+          phase: "ready",
+          downloadedFilePath: destPath,
+          message: `Installing DevDock v${release.version} and relaunching…`
+        },
+        onNotifyWindow
+      );
       setTimeout(onQuitApp, 250);
       return { ok: true, message: `Installing DevDock v${release.version} and relaunching...` };
     }
@@ -522,6 +531,15 @@ export async function downloadAndInstallUpdate(options: {
         { detached: true, stdio: "ignore" }
       );
       child.unref();
+      emitState(
+        {
+          ...currentState,
+          phase: "ready",
+          downloadedFilePath: destPath,
+          message: `Installing DevDock v${release.version} and relaunching…`
+        },
+        onNotifyWindow
+      );
       setTimeout(onQuitApp, 250);
       return { ok: true, message: `Installing DevDock v${release.version} and relaunching...` };
     }

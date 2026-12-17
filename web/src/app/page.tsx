@@ -82,7 +82,7 @@ const PILLARS = [
       "One-click Open in IDE, Repository & Landing Page actions",
     ],
     href: "#download",
-    linkLabel: "Download v1.1.1",
+    linkLabel: "Download v1.1.2",
   },
 ];
 
@@ -490,6 +490,44 @@ export default async function HomePage() {
                   major Windows and Linux distribution.
                 </p>
               </div>
+            </div>
+
+            <div
+              className="card"
+              style={{ marginBottom: "1.4rem", padding: "1.2rem 1.35rem" }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "0.5rem",
+                  marginBottom: "0.75rem",
+                }}
+              >
+                <strong style={{ fontSize: "0.95rem" }}>What&apos;s New in {release.tag}</strong>
+                <a
+                  href={release.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--accent)" }}
+                >
+                  Full changelog →
+                </a>
+              </div>
+              <ul className="pillar-list" style={{ margin: 0 }}>
+                {release.releaseChanges.slice(0, 5).map((item) => (
+                  <li key={item}>
+                    <Check
+                      size={14}
+                      style={{ color: "var(--emerald)", flexShrink: 0, marginTop: "0.18rem" }}
+                      aria-hidden="true"
+                    />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div className="grid-3">

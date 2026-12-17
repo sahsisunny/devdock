@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG="${1:-release}"
-VERSION="${2:-1.1.1}"
+VERSION="${2:-1.1.2}"
 BUILD_NUMBER="${3:-1}"
 OUT_DIR="${ROOT_DIR}/dist"
 APP_DIR="${OUT_DIR}/DevDock.app"

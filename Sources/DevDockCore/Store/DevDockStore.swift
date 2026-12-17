@@ -1563,8 +1563,16 @@ public final class DevDockStore {
             }
             switch outcome {
             case .relaunching:
+                showUpdateSheet = false
                 try? await Task.sleep(for: .milliseconds(350))
+                for window in NSApp.windows {
+                    if let sheet = window.attachedSheet {
+                        window.endSheet(sheet)
+                    }
+                }
                 NSApp.terminate(nil)
+                try? await Task.sleep(for: .milliseconds(600))
+                Darwin.exit(0)
             case .openedExternalInstaller(let fileURL):
                 lastBannerMessage = BannerMessage(
                     title: "Installer Opened",

@@ -27,9 +27,26 @@ export default async function DownloadPage() {
           Published {release.publishedAt}.
         </p>
 
-        <div style={{ marginBottom: "2rem" }}>
+        <div style={{ marginBottom: "1.5rem" }}>
           <SmartDownloadCTA release={release} />
         </div>
+
+        <section className="card" style={{ marginBottom: "2rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.75rem" }}>
+            <h2 style={{ margin: 0 }}>What&apos;s New in {release.tag}</h2>
+            <a href={release.releaseUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--accent)" }}>
+              View on GitHub →
+            </a>
+          </div>
+          <ul className="pillar-list" style={{ margin: 0 }}>
+            {release.releaseChanges.map((item) => (
+              <li key={item}>
+                <span style={{ color: "var(--accent)", fontWeight: 700 }} aria-hidden="true">•</span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <div className="prose-stack">
           <section className="card">

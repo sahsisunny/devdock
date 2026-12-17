@@ -1405,6 +1405,9 @@ ipcMain.handle("devdock:download-install-update", async () => {
     },
     onQuitApp: () => {
       app.quit();
+      setTimeout(() => {
+        app.exit(0);
+      }, 600);
     }
   });
 });

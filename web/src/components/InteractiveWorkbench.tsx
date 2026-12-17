@@ -8,8 +8,8 @@ import {
   Cloud,
   FileText,
   Flame,
-  Folder,
   GitBranch,
+  Globe,
   LayoutGrid,
   Pin,
   Play,
@@ -230,10 +230,14 @@ export function InteractiveWorkbench() {
                 {active.name} · {active.category} · {active.ide} · {active.account}
               </div>
             </div>
-            <div style={{ display: "inline-flex", gap: "0.45rem" }}>
+            <div style={{ display: "inline-flex", flexWrap: "wrap", gap: "0.45rem" }}>
               <span className="btn btn-secondary btn-sm" style={{ cursor: "default" }}>
-                <Folder size={13} aria-hidden="true" />
-                Folder
+                <Globe size={13} aria-hidden="true" />
+                Landing Page
+              </span>
+              <span className="btn btn-secondary btn-sm" style={{ cursor: "default" }}>
+                <GitBranch size={13} aria-hidden="true" />
+                Repository
               </span>
               <span className="btn btn-secondary btn-sm" style={{ cursor: "default" }}>
                 <Terminal size={13} aria-hidden="true" />
@@ -466,10 +470,10 @@ export function InteractiveWorkbench() {
                   Menu Bar &amp; System Tray Launcher
                 </div>
                 <p style={{ fontSize: "0.78rem", marginBottom: "0.6rem" }}>
-                  Configure independent Selected Projects, Most Opened, Favorites, Recently Opened, and Pinned Notes per surface.
+                  One-click Open in IDE, Open Repository, and Open Landing Page actions with − / + Menu Bar size scaling and Pinned Notes.
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                  {["Selected Projects", "Most Opened", "Favorites", "Pinned Notes"].map((badge) => (
+                  {["Open in IDE", "Open Repository", "Open Landing Page", "Pinned Notes"].map((badge) => (
                     <span key={badge} className="version-pill">
                       {badge}
                     </span>

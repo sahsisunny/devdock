@@ -125,6 +125,12 @@ public struct AppReleaseInfo: Equatable, Sendable {
     }
 }
 
+public enum ReleaseNotesBlock: Equatable, Sendable {
+    case heading(String)
+    case paragraph(String)
+    case bullet(text: String, commitHash: String?)
+}
+
 public enum AppUpdateStatus: Equatable, Sendable {
     case idle
     case checking
@@ -263,6 +269,93 @@ public enum AppUpdateService {
             }
         }
         return map
+    }
+
+    public static func parseReleaseNotes(_ raw: String, releaseTitle: String? = nil) -> [ReleaseNotesBlock] {
+        let stopHeadings = [
+            "downloads",
+            "installing devdock",
+            "why this warning",
+            "verify your download"
+        ]
+        var blocks: [ReleaseNotesBlock] = []
+        var paragraphBuffer: [String] = []
+        let normalizedTitle = releaseTitle?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        func flushParagraph() {
+            guard !paragraphBuffer.isEmpty else { return }
+            let joined = paragraphBuffer.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !joined.isEmpty {
+                blocks.append(.paragraph(joined))
+            }
+            paragraphBuffer.removeAll(keepingCapacity: true)
+        }
+
+        let lines = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        for rawLine in lines {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if trimmed.isEmpty {
+                flushParagraph()
+                continue
+            }
+
+            if trimmed == "---" || trimmed == "***" || trimmed == "___" {
+                flushParagraph()
+                continue
+            }
+
+            // Markdown headings (#, ##, ###)
+            if trimmed.hasPrefix("#") {
+                let titlePart = trimmed.drop(while: { $0 == "#" }).trimmingCharacters(in: .whitespacesAndNewlines)
+                let lower = titlePart.lowercased()
+                if stopHeadings.contains(where: { lower.hasPrefix($0) }) {
+                    flushParagraph()
+                    break
+                }
+                flushParagraph()
+                if !titlePart.isEmpty && lower != normalizedTitle {
+                    blocks.append(.heading(titlePart))
+                }
+                continue
+            }
+
+            // Bullet items (- or *)
+            if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
+                flushParagraph()
+                var body = String(trimmed.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines)
+                var commitHash: String? = nil
+
+                if body.hasSuffix(")"), let openIdx = body.lastIndex(of: "(") {
+                    let hashCandidate = String(body[body.index(after: openIdx)..<body.index(before: body.endIndex)])
+                    if (7...40).contains(hashCandidate.count), hashCandidate.allSatisfy({ $0.isHexDigit }) {
+                        commitHash = String(hashCandidate.prefix(7))
+                        body = String(body[..<openIdx]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
+
+                if !body.isEmpty {
+                    blocks.append(.bullet(text: body, commitHash: commitHash))
+                }
+                continue
+            }
+
+            // Blockquote lines
+            if trimmed.hasPrefix(">") {
+                let quoteText = String(trimmed.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !quoteText.isEmpty {
+                    paragraphBuffer.append(quoteText)
+                }
+                continue
+            }
+
+            paragraphBuffer.append(trimmed)
+        }
+
+        flushParagraph()
+        return blocks
     }
 
     public static func sha256Hex(of fileURL: URL) throws -> String {
@@ -503,25 +596,36 @@ public enum AppUpdateService {
         let scriptURL = stagingDir.appendingPathComponent("apply-update.sh")
         let script = """
         #!/bin/sh
+        trap '' HUP
         PID="$1"
         NEW_APP="$2"
         TARGET_APP="$3"
         STAGING_DIR="$4"
 
+        echo "[$(date)] Starting DevDock update swap PID=$PID TARGET=$TARGET_APP"
+        WAIT_COUNT=0
         while kill -0 "$PID" 2>/dev/null; do
           sleep 0.2
+          WAIT_COUNT=$((WAIT_COUNT + 1))
+          if [ "$WAIT_COUNT" -ge 75 ]; then
+            kill -9 "$PID" 2>/dev/null || true
+            sleep 0.3
+            break
+          fi
         done
 
         BACKUP_APP="${TARGET_APP}.backup.$$"
         rm -rf "$BACKUP_APP"
         if [ -e "$TARGET_APP" ]; then
-          mv "$TARGET_APP" "$BACKUP_APP" || exit 1
+          mv "$TARGET_APP" "$BACKUP_APP" || { echo "Failed to move old bundle"; exit 1; }
         fi
-        if mv "$NEW_APP" "$TARGET_APP"; then
+
+        if mv "$NEW_APP" "$TARGET_APP" 2>/dev/null || /usr/bin/ditto "$NEW_APP" "$TARGET_APP"; then
           rm -rf "$BACKUP_APP"
         else
+          echo "Failed to install new bundle, restoring backup"
           if [ -e "$BACKUP_APP" ]; then
-            mv "$BACKUP_APP" "$TARGET_APP"
+            mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || /usr/bin/ditto "$BACKUP_APP" "$TARGET_APP"
           fi
           exit 1
         fi
@@ -532,8 +636,10 @@ public enum AppUpdateService {
           "$LSREG" -f "$TARGET_APP" 2>/dev/null || true
         fi
 
-        open -n "$TARGET_APP"
+        sleep 0.3
+        open -n "$TARGET_APP" || open "$TARGET_APP"
         rm -rf "$STAGING_DIR"
+        echo "[$(date)] Completed DevDock update relaunch"
         """
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
@@ -541,11 +647,21 @@ public enum AppUpdateService {
         let pid = ProcessInfo.processInfo.processIdentifier
         let helper = Process()
         helper.executableURL = URL(fileURLWithPath: "/bin/sh")
-        helper.arguments = [scriptURL.path, String(pid), extractedAppURL.path, targetAppURL.path, stagingDir.path]
+        helper.arguments = [
+            "-c",
+            "nohup /bin/sh \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" >/tmp/devdock-updater.log 2>&1 </dev/null &",
+            "devdock-updater",
+            scriptURL.path,
+            String(pid),
+            extractedAppURL.path,
+            targetAppURL.path,
+            stagingDir.path
+        ]
         helper.standardOutput = FileHandle.nullDevice
         helper.standardError = FileHandle.nullDevice
         do {
             try helper.run()
+            helper.waitUntilExit()
         } catch {
             throw AppUpdateError.installFailed(error.localizedDescription)
         }

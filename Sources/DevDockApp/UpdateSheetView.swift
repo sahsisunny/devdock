@@ -114,13 +114,13 @@ struct UpdateSheetView: View {
                     .foregroundStyle(.secondary)
 
                 ScrollView {
-                    Text(release.releaseNotes.isEmpty ? "Bug fixes, refinements, and performance improvements." : release.releaseNotes)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                    FormattedReleaseNotesView(
+                        notes: release.releaseNotes,
+                        releaseTitle: release.name
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(minHeight: 110, maxHeight: 200)
+                .frame(minHeight: 110, maxHeight: 210)
             }
         }
     }
@@ -436,5 +436,71 @@ struct SoftwareUpdatesSettingsCard: View {
             }
             return "Pulls official signed & checksummed builds from GitHub Releases."
         }
+    }
+}
+
+private struct FormattedReleaseNotesView: View {
+    let notes: String
+    let releaseTitle: String
+
+    private var blocks: [ReleaseNotesBlock] {
+        AppUpdateService.parseReleaseNotes(notes, releaseTitle: releaseTitle)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if blocks.isEmpty {
+                Text("Bug fixes, refinements, and performance improvements.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    switch block {
+                    case .heading(let title):
+                        Text(title)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .padding(.top, 4)
+                    case .paragraph(let text):
+                        inlineMarkdownText(text)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    case .bullet(let text, let commitHash):
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Circle()
+                                .fill(Color.accentColor)
+                                .frame(width: 5, height: 5)
+                                .offset(y: -2)
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                inlineMarkdownText(text)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(.primary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let commitHash {
+                                    Text(commitHash)
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    private func inlineMarkdownText(_ raw: String) -> Text {
+        if let attr = try? AttributedString(
+            markdown: raw,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) {
+            return Text(attr)
+        }
+        return Text(raw)
     }
 }
