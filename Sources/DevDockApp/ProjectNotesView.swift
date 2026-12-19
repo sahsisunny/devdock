@@ -203,13 +203,11 @@ struct ProjectNotesView: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 30)
-                .background(
-                    RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                        .fill(Color(nsColor: .textBackgroundColor))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                .devDockGlass(
+                    in: Capsule(style: .continuous),
+                    interactive: false,
+                    fallbackFill: Color(nsColor: .textBackgroundColor),
+                    fallbackBorder: Color.primary.opacity(0.12)
                 )
             }
         }
@@ -246,16 +244,12 @@ struct ProjectNotesView: View {
                         .foregroundStyle(newIsPinned ? Color(hex: newColorHex) : .secondary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(newIsPinned ? Color(hex: newColorHex).opacity(0.14) : Color.primary.opacity(0.05))
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(
-                                    newIsPinned ? Color(hex: newColorHex).opacity(0.35) : Color.primary.opacity(0.08),
-                                    lineWidth: 1
-                                )
+                        .devDockGlass(
+                            in: Capsule(style: .continuous),
+                            interactive: true,
+                            tint: newIsPinned ? Color(hex: newColorHex).opacity(0.22) : nil,
+                            fallbackFill: newIsPinned ? Color(hex: newColorHex).opacity(0.14) : Color.primary.opacity(0.05),
+                            fallbackBorder: newIsPinned ? Color(hex: newColorHex).opacity(0.35) : Color.primary.opacity(0.08)
                         )
                     }
                     .buttonStyle(.plain)
@@ -529,9 +523,12 @@ private struct ProjectNoteCardView: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(note.isPinned ? accentColor : .secondary)
                     .frame(width: 24, height: 24)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(note.isPinned ? accentColor.opacity(0.14) : Color.primary.opacity(0.05))
+                    .devDockGlass(
+                        in: Capsule(style: .continuous),
+                        interactive: true,
+                        tint: note.isPinned ? accentColor.opacity(0.22) : nil,
+                        fallbackFill: note.isPinned ? accentColor.opacity(0.14) : Color.primary.opacity(0.05),
+                        fallbackBorder: note.isPinned ? accentColor.opacity(0.30) : Color.primary.opacity(0.08)
                     )
             }
             .buttonStyle(.plain)
@@ -698,11 +695,11 @@ private struct ProjectNoteCardView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
                 .fill(Color.red.opacity(0.08))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
                 .strokeBorder(Color.red.opacity(0.22), lineWidth: 1)
         )
     }
@@ -718,13 +715,13 @@ private struct ProjectNoteCardView: View {
                         .foregroundStyle(accentColor)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(accentColor.opacity(0.12))
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(accentColor.opacity(0.22), lineWidth: 0.75)
+                        .devDockGlass(
+                            in: Capsule(style: .continuous),
+                            interactive: true,
+                            tint: accentColor.opacity(0.16),
+                            fallbackFill: accentColor.opacity(0.12),
+                            fallbackBorder: accentColor.opacity(0.22),
+                            borderWidth: 0.75
                         )
                 }
                 .buttonStyle(.plain)

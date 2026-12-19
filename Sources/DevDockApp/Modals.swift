@@ -188,7 +188,13 @@ struct NewProjectSheet: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(Color.purple.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                .devDockGlass(
+                    in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous),
+                    interactive: false,
+                    tint: Color.purple.opacity(0.14),
+                    fallbackFill: Color.purple.opacity(0.08),
+                    fallbackBorder: Color.purple.opacity(0.20)
+                )
             }
 
             ScrollView {
@@ -427,9 +433,12 @@ struct StepPill: View {
         .foregroundStyle(isActive ? Color.accentColor : (isDone ? .green : .secondary))
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(
-            Capsule(style: .continuous)
-                .fill(isActive ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05))
+        .devDockGlass(
+            in: Capsule(style: .continuous),
+            interactive: false,
+            tint: isActive ? Color.accentColor.opacity(0.22) : (isDone ? Color.green.opacity(0.16) : nil),
+            fallbackFill: isActive ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05),
+            fallbackBorder: isActive ? Color.accentColor.opacity(0.28) : (isDone ? Color.green.opacity(0.24) : Color.primary.opacity(0.10))
         )
     }
 }
@@ -1031,15 +1040,19 @@ struct DeploymentEditorSheet: View {
                 url = placeholder
             }
         } label: {
+            let isSelected = provider == targetProvider
             Text(title)
                 .font(.system(size: 11, weight: .medium))
-                .padding(.horizontal, 8)
+                .foregroundStyle(isSelected ? .white : .primary)
+                .padding(.horizontal, 9)
                 .padding(.vertical, 4)
-                .background(
-                    (provider == targetProvider ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.06)),
-                    in: Capsule()
+                .devDockGlass(
+                    in: Capsule(style: .continuous),
+                    interactive: true,
+                    tint: isSelected ? Color.accentColor.opacity(0.85) : nil,
+                    fallbackFill: isSelected ? Color.accentColor : Color.primary.opacity(0.06),
+                    fallbackBorder: isSelected ? Color.accentColor : Color.primary.opacity(0.10)
                 )
-                .foregroundStyle(provider == targetProvider ? Color.accentColor : Color.primary)
         }
         .buttonStyle(.plain)
     }
@@ -1101,6 +1114,7 @@ struct ProjectLinkEditorSheet: View {
                         .textFieldStyle(DevDockTextFieldStyle())
                 }
                 Toggle("Pin to Project Overview", isOn: $isPinned)
+                    .toggleStyle(DevDockCheckboxStyle())
                     .font(.system(size: 13))
             }
             .padding(16)
@@ -1267,6 +1281,7 @@ struct ImportCodeWorkspaceSheet: View {
                         }
                     }
                     Toggle("Also add each folder as an individual project in this Profile", isOn: $alsoImportFoldersAsProjects)
+                        .toggleStyle(DevDockCheckboxStyle())
                         .font(.system(size: 12.5))
                 }
 
@@ -1292,7 +1307,7 @@ struct ImportCodeWorkspaceSheet: View {
                                     Spacer()
                                 }
                                 .padding(8)
-                                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 7))
+                                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
                             }
                         }
                     }

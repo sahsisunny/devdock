@@ -32,12 +32,19 @@ struct ProjectsBrowserView: View {
     @State private var selectedCategoryId: String? = nil
     @State private var sortOrder: ProjectSortOrder = .name
     @State private var showArchived = false
-    @State private var groupByCategory = true
     @AppStorage("projects_filter_chip_mode") private var chipModeRaw: String = ProjectFilterChipMode.category.rawValue
     @State private var editingWorkspaceForSheet: Workspace? = nil
 
+    private var groupByCategory: Bool {
+        store.projectsGroupByCategory
+    }
+
     private var chipMode: ProjectFilterChipMode {
         ProjectFilterChipMode(rawValue: chipModeRaw) ?? .category
+    }
+
+    private var cardStyle: ProjectCardStyle {
+        ProjectCardStyle(rawValue: store.projectsCardStyle) ?? .standard
     }
     @State private var showDeleteWorkspaceConfirm = false
     @State private var showOrganizeWorkspaceConfirm = false
@@ -244,10 +251,11 @@ struct ProjectsBrowserView: View {
                         .padding(.horizontal, 10)
                         .frame(minWidth: 160, maxWidth: .infinity)
                         .frame(height: 34)
-                        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                        .devDockGlass(
+                            in: Capsule(style: .continuous),
+                            interactive: false,
+                            fallbackFill: Color(nsColor: .textBackgroundColor),
+                            fallbackBorder: Color.primary.opacity(0.12)
                         )
 
                         if chipMode == .status {
@@ -302,24 +310,38 @@ struct ProjectsBrowserView: View {
                         .fixedSize()
                         .padding(.horizontal, 10)
                         .frame(height: 28)
-                        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+                        .devDockGlass(
+                            in: Capsule(style: .continuous),
+                            interactive: true,
+                            fallbackFill: Color(nsColor: .textBackgroundColor),
+                            fallbackBorder: Color.primary.opacity(0.12)
                         )
                         .help("Choose whether filter pills show Project Type / Category, Status, or Both")
 
                         Spacer()
 
                         Toggle("Archived", isOn: $showArchived)
-                            .toggleStyle(.checkbox)
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
                             .font(.system(size: 12.5))
                             .fixedSize()
 
-                        Toggle("Group by Category", isOn: $groupByCategory)
-                            .toggleStyle(.checkbox)
+                        Toggle("Group by Category", isOn: Binding(
+                            get: { store.projectsGroupByCategory },
+                            set: { newValue in
+                                try? store.setProjectsGroupByCategory(newValue)
+                            }
+                        ))
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
                             .font(.system(size: 12.5))
                             .fixedSize()
+
+                        Divider()
+                            .frame(height: 16)
+                            .opacity(0.4)
+
+                        cardStylePicker
                     }
 
                     if (chipMode == .category || chipMode == .both) && !availableCategories.isEmpty {
@@ -423,31 +445,11 @@ struct ProjectsBrowserView: View {
                                         color: categoryColor(for: section.category.name),
                                         count: section.projects.count
                                     )
-                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: DevDockMetrics.gridSpacing)], spacing: DevDockMetrics.gridSpacing) {
-                                        ForEach(section.projects) { project in
-                                            ProjectCardView(
-                                                store: store,
-                                                project: project,
-                                                showWorkspaceBadge: workspace == nil
-                                            ) {
-                                                onSelectProject(project)
-                                            }
-                                        }
-                                    }
+                                    projectCollection(section.projects)
                                 }
                             }
                         } else {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: DevDockMetrics.gridSpacing)], spacing: DevDockMetrics.gridSpacing) {
-                                ForEach(filteredProjects) { project in
-                                    ProjectCardView(
-                                        store: store,
-                                        project: project,
-                                        showWorkspaceBadge: workspace == nil
-                                    ) {
-                                        onSelectProject(project)
-                                    }
-                                }
-                            }
+                            projectCollection(filteredProjects)
                         }
                     }
                 }
@@ -511,6 +513,73 @@ struct ProjectsBrowserView: View {
     }
 
     @ViewBuilder
+    private var cardStylePicker: some View {
+        HStack(spacing: 2) {
+            ForEach(ProjectCardStyle.allCases) { style in
+                let isSelected = cardStyle == style
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        try? store.setProjectsCardStyle(style.rawValue)
+                    }
+                } label: {
+                    Image(systemName: style.systemImage)
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                        .frame(width: 26, height: 22)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(isSelected ? Color.accentColor : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(style.helpText)
+                .accessibilityLabel(style.rawValue)
+            }
+        }
+        .padding(3)
+        .devDockGlass(
+            in: Capsule(style: .continuous),
+            interactive: true,
+            fallbackFill: Color(nsColor: .textBackgroundColor),
+            fallbackBorder: Color.primary.opacity(0.12)
+        )
+    }
+
+    @ViewBuilder
+    private func projectCollection(_ projects: [Project]) -> some View {
+        if cardStyle == .list {
+            LazyVStack(spacing: 8) {
+                ForEach(projects) { project in
+                    ProjectCardView(
+                        store: store,
+                        project: project,
+                        showWorkspaceBadge: workspace == nil,
+                        cardStyle: .list
+                    ) {
+                        onSelectProject(project)
+                    }
+                }
+            }
+        } else {
+            let minWidth: CGFloat = cardStyle == .compact ? 270 : 340
+            let gridSpacing: CGFloat = cardStyle == .compact ? 12 : DevDockMetrics.gridSpacing
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: minWidth), spacing: gridSpacing)], spacing: gridSpacing) {
+                ForEach(projects) { project in
+                    ProjectCardView(
+                        store: store,
+                        project: project,
+                        showWorkspaceBadge: workspace == nil,
+                        cardStyle: cardStyle
+                    ) {
+                        onSelectProject(project)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
     private func ideWorkspaceCard(_ record: IDEWorkspaceRecord) -> some View {
         let parsed = parsedCodeWorkspaces[record.filePath]
         let ide = store.ideConfigurations.first(where: { $0.id == record.ideId })
@@ -539,7 +608,7 @@ struct ProjectsBrowserView: View {
                                     .foregroundStyle(.indigo)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 2)
-                                    .background(Color.indigo.opacity(0.14), in: Capsule())
+                                    .background(Color.indigo.opacity(0.14), in: Capsule(style: .continuous))
                             }
                             if let category {
                                 Label(category.name, systemImage: category.icon)
@@ -547,7 +616,7 @@ struct ProjectsBrowserView: View {
                                     .foregroundStyle(categoryColor(for: category.name))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
-                                    .background(categoryColor(for: category.name).opacity(0.14), in: Capsule())
+                                    .background(categoryColor(for: category.name).opacity(0.14), in: Capsule(style: .continuous))
                                     .lineLimit(1)
                             }
                         }
@@ -581,7 +650,7 @@ struct ProjectsBrowserView: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: DevDockMetrics.chipCornerRadius, style: .continuous))
                         }
                         if parsed.folders.count > 4 {
                             Text("+\(parsed.folders.count - 4)")
@@ -589,7 +658,7 @@ struct ProjectsBrowserView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 4)
-                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: DevDockMetrics.chipCornerRadius, style: .continuous))
                         }
                     }
                 }

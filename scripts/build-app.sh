@@ -19,6 +19,23 @@ rm -rf "${APP_DIR}"
 mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
 
 cp "${BIN_PATH}" "${APP_DIR}/Contents/MacOS/DevDock"
+
+# SwiftPM's Swift Build system embeds minos as the Mach-O sdk version (14.0),
+# which disables macOS 26+ native Liquid Glass compatibility mode.
+# Preserve minos 14.0 for backwards compatibility while stamping the actual SDK version.
+SDK_VERSION="$(xcrun --show-sdk-version)"
+MIN_OS_VERSION="$(vtool -show-build "${APP_DIR}/Contents/MacOS/DevDock" | awk '/minos /{print $2; exit}')"
+MIN_OS_VERSION="${MIN_OS_VERSION:-14.0}"
+if [ -n "${SDK_VERSION}" ] && command -v vtool >/dev/null 2>&1; then
+    echo "Stamping Mach-O build version (minos ${MIN_OS_VERSION}, sdk ${SDK_VERSION}) for native Liquid Glass..."
+    vtool -set-build-version macos "${MIN_OS_VERSION}" "${SDK_VERSION}" \
+        -replace \
+        -output "${APP_DIR}/Contents/MacOS/DevDock.tmp" \
+        "${APP_DIR}/Contents/MacOS/DevDock"
+    mv "${APP_DIR}/Contents/MacOS/DevDock.tmp" "${APP_DIR}/Contents/MacOS/DevDock"
+    chmod +x "${APP_DIR}/Contents/MacOS/DevDock"
+fi
+
 cp "${ROOT_DIR}/Resources/Info.plist" "${APP_DIR}/Contents/Info.plist"
 cp "${ROOT_DIR}/Resources/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
 cp "${ROOT_DIR}/Resources/app-copy.json" "${APP_DIR}/Contents/Resources/app-copy.json"

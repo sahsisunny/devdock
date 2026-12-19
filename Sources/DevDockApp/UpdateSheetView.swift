@@ -67,7 +67,7 @@ struct UpdateSheetView: View {
                             .foregroundStyle(Color.accentColor)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            .background(Color.accentColor.opacity(0.14), in: Capsule(style: .continuous))
                     }
                     Text(release.name)
                         .font(.system(size: 12.5))
@@ -329,7 +329,7 @@ struct SoftwareUpdatesSettingsCard: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
                 }
 
                 HStack {
@@ -483,7 +483,7 @@ private struct FormattedReleaseNotesView: View {
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
-                                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: DevDockMetrics.chipCornerRadius, style: .continuous))
                                 }
                             }
                         }

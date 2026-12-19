@@ -20,19 +20,7 @@ private struct SharedAppCopy: Decodable {
         let links: Links
     }
 
-    struct DocumentPage: Decodable {
-        struct Section: Decodable {
-            let title: String
-            let body: String
-        }
-        let title: String
-        let subtitle: String
-        let sections: [Section]
-    }
-
     let app: AppMeta
-    let privacy: DocumentPage
-    let legal: DocumentPage
 
     static let shared: SharedAppCopy = {
         let candidates: [URL?] = [
@@ -62,19 +50,16 @@ private struct SharedAppCopy: Decodable {
                     releases: "https://github.com/sahsisunny/devdock/releases",
                     issues: "https://github.com/sahsisunny/devdock/issues"
                 )
-            ),
-            privacy: DocumentPage(
-                title: "Privacy Policy",
-                subtitle: "Last updated December 2026 • DevDock for macOS",
-                sections: []
-            ),
-            legal: DocumentPage(
-                title: "Terms & Licenses",
-                subtitle: "Terms of use, copyright, and third-party acknowledgments.",
-                sections: []
             )
         )
     }()
+}
+
+// MARK: - Legal Web Links
+
+private enum DevDockLegalLinks {
+    static let privacy = URL(string: "https://devdock.sunnysahsi.com/privacy")!
+    static let terms = URL(string: "https://devdock.sunnysahsi.com/terms")!
 }
 
 // MARK: - About DevDock
@@ -138,7 +123,7 @@ struct AboutDevDockView: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 3)
-                            .background(Color.primary.opacity(0.06), in: Capsule())
+                            .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
 
                         Text(SharedAppCopy.shared.app.subtitle)
                             .font(.system(size: 13))
@@ -169,46 +154,44 @@ struct AboutDevDockView: View {
                 }
                 .frame(maxWidth: 480)
 
-                HStack(spacing: 10) {
-                    if let update = store.availableUpdate {
-                        Button {
-                            store.showUpdateSheet = true
-                        } label: {
-                            Label("Update to v\(update.version)", systemImage: "arrow.down.circle.fill")
-                        }
-                        .buttonStyle(DevDockPrimaryButtonStyle())
-                    } else {
-                        Button {
-                            Task { await store.checkForUpdates(userInitiated: true) }
-                        } label: {
-                            if case .checking = store.updateStatus {
-                                HStack(spacing: 6) {
-                                    ProgressView().controlSize(.small)
-                                    Text("Checking…")
-                                }
-                            } else {
-                                Label("Check for Updates", systemImage: "arrow.clockwise")
-                            }
-                        }
-                        .buttonStyle(DevDockSecondaryButtonStyle())
-                        .disabled({
-                            if case .checking = store.updateStatus { return true }
-                            return false
-                        }())
-                    }
-                }
+                SoftwareUpdatesSettingsCard(store: store)
+                    .frame(maxWidth: 480)
 
-                HStack(spacing: 18) {
+                HStack(spacing: 10) {
                     AboutExternalLink(title: "Website", systemImage: "globe", urlString: SharedAppCopy.shared.app.links.website)
                     AboutExternalLink(title: "GitHub", systemImage: "chevron.left.forwardslash.chevron.right", urlString: SharedAppCopy.shared.app.links.github)
                     AboutExternalLink(title: "Releases", systemImage: "shippingbox", urlString: SharedAppCopy.shared.app.links.releases)
                     AboutExternalLink(title: "Report Issue", systemImage: "exclamationmark.bubble", urlString: SharedAppCopy.shared.app.links.issues)
                 }
 
+                HStack(spacing: 12) {
+                    Link(destination: DevDockLegalLinks.privacy) {
+                        HStack(spacing: 4) {
+                            Text("Privacy Policy")
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+
+                    Text("•")
+                        .foregroundStyle(.tertiary)
+
+                    Link(destination: DevDockLegalLinks.terms) {
+                        HStack(spacing: 4) {
+                            Text("Terms & Licenses")
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.top, 2)
+
                 Text(SharedAppCopy.shared.app.copyright)
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
-                    .padding(.top, 4)
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 24)
@@ -245,105 +228,17 @@ private struct AboutExternalLink: View {
             Link(destination: url) {
                 Label(title, systemImage: systemImage)
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .devDockGlass(
+                        in: Capsule(style: .continuous),
+                        interactive: true,
+                        fallbackFill: Color.primary.opacity(0.06),
+                        fallbackBorder: Color.primary.opacity(0.10)
+                    )
             }
             .buttonStyle(.plain)
-        }
-    }
-}
-
-// MARK: - Privacy & Compliance
-
-struct PrivacyAndComplianceView: View {
-    private let page = SharedAppCopy.shared.privacy
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(page.title)
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                    Text(page.subtitle)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                }
-
-                SurfaceCard(padding: 24) {
-                    VStack(alignment: .leading, spacing: 20) {
-                        ForEach(Array(page.sections.enumerated()), id: \.offset) { index, section in
-                            if index > 0 {
-                                Divider().opacity(0.45)
-                            }
-                            DocumentSection(title: section.title, body: section.body)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .frame(maxWidth: 680, alignment: .leading)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 28)
-            .padding(.vertical, 28)
-        }
-    }
-}
-
-// MARK: - Licenses & Terms
-
-struct LegalAndLicensesView: View {
-    private let page = SharedAppCopy.shared.legal
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(page.title)
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                    Text(page.subtitle)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(.secondary)
-                }
-
-                SurfaceCard(padding: 24) {
-                    VStack(alignment: .leading, spacing: 20) {
-                        ForEach(Array(page.sections.enumerated()), id: \.offset) { index, section in
-                            if index > 0 {
-                                Divider().opacity(0.45)
-                            }
-                            DocumentSection(title: section.title, body: section.body)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .frame(maxWidth: 680, alignment: .leading)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 28)
-            .padding(.vertical, 28)
-        }
-    }
-}
-
-// MARK: - Shared Document Subview
-
-private struct DocumentSection: View {
-    let title: String
-    let text: String
-
-    init(title: String, body: String) {
-        self.title = title
-        self.text = body
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-            Text(text)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

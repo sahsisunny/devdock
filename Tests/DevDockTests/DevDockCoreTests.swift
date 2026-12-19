@@ -601,7 +601,6 @@ struct DevDockCoreTests {
         cfg.statusBarWorkspaceFilterId = ws.id
         cfg.statusBarShowOpenCounts = false
         cfg.statusBarSelectedProjectIds = [p1.id]
-        cfg.statusBarWidgetScale = 1.25
         try store.saveWidgetConfig(cfg)
 
         let reloaded = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
@@ -610,7 +609,6 @@ struct DevDockCoreTests {
         #expect(reloaded.widgetConfig.statusBarWorkspaceFilterId == ws.id)
         #expect(reloaded.widgetConfig.statusBarShowOpenCounts == false)
         #expect(reloaded.widgetConfig.statusBarSelectedProjectIds == [p1.id])
-        #expect(reloaded.widgetConfig.statusBarWidgetScale == 1.25)
 
         // Legacy JSON migration compatibility
         let legacyJSON = """
@@ -624,7 +622,6 @@ struct DevDockCoreTests {
         let decodedLegacy = try JSONDecoder().decode(WidgetConfiguration.self, from: Data(legacyJSON.utf8))
         #expect(decodedLegacy.statusBarWorkspaceFilterId == ws.id)
         #expect(decodedLegacy.statusBarShowOpenCounts == false)
-        #expect(decodedLegacy.statusBarWidgetScale == 1.0)
 
         // Repository & Landing Page URL resolution
         var p3 = try store.createProject(workspaceId: ws.id, name: "Landing Test", landingPageUrl: "example.com")
@@ -748,5 +745,66 @@ struct DevDockCoreTests {
         #expect(parsed[1] == .heading("What's Changed"))
         #expect(parsed[2] == .bullet(text: "Align **Swift** & Electron with `Landing Page` actions", commitHash: "85fd150"))
         #expect(parsed[3] == .bullet(text: "Fix menu bar status icon contrast", commitHash: nil))
+    }
+
+    @Test("Projects browser view preferences persist in database settings")
+    @MainActor
+    func testProjectsViewPreferencesPersistence() throws {
+        let db = try makeTempDB()
+        let store = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
+
+        #expect(store.projectsGroupByCategory == false)
+        #expect(store.projectsCardStyle == "Default")
+
+        try store.setProjectsGroupByCategory(true)
+        try store.setProjectsCardStyle("Compact")
+
+        let reloaded = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
+        #expect(reloaded.projectsGroupByCategory == true)
+        #expect(reloaded.projectsCardStyle == "Compact")
+
+        try reloaded.setProjectsGroupByCategory(false)
+        try reloaded.setProjectsCardStyle("List")
+
+        let reloadedAgain = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
+        #expect(reloadedAgain.projectsGroupByCategory == false)
+        #expect(reloadedAgain.projectsCardStyle == "List")
+    }
+
+    @Test("Widget project queries deduplicate excluded IDs and selected IDs")
+    @MainActor
+    func testWidgetProjectDeduplication() throws {
+        let db = try makeTempDB()
+        let store = try DevDockStore(database: db, keychain: InMemoryCredentialStore())
+        let ws = store.workspaces[0]
+
+        var p1 = try store.createProject(workspaceId: ws.id, name: "Alpha")
+        p1.openCount = 10
+        p1.isFavorite = true
+        try store.updateProject(p1)
+
+        var p2 = try store.createProject(workspaceId: ws.id, name: "Beta")
+        p2.openCount = 5
+        p2.isFavorite = true
+        try store.updateProject(p2)
+
+        var p3 = try store.createProject(workspaceId: ws.id, name: "Gamma")
+        p3.openCount = 1
+        p3.isFavorite = false
+        try store.updateProject(p3)
+
+        let selected = store.selectedProjects(ids: [p1.id, p1.id, p2.id])
+        #expect(selected.map(\.id) == [p1.id, p2.id])
+
+        var seen = Set([p1.id])
+        let mostOpened = store.mostOpenedProjects(limit: 5, workspaceId: ws.id, excluding: seen)
+        #expect(mostOpened.map(\.id) == [p2.id, p3.id])
+
+        seen.formUnion(mostOpened.map(\.id))
+        let favorites = store.favoriteProjects(limit: 5, workspaceId: ws.id, excluding: seen)
+        #expect(favorites.isEmpty)
+
+        let recent = store.recentProjects(limit: 5, workspaceId: ws.id, excluding: [p1.id, p2.id])
+        #expect(recent.map(\.id) == [p3.id])
     }
 }

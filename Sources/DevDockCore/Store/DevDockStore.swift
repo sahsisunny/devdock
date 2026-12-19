@@ -43,6 +43,8 @@ public final class DevDockStore {
 
     public var projectsRootDirectory: String = ""
     public var organizeByWorkspace: Bool = true
+    public var projectsGroupByCategory: Bool = false
+    public var projectsCardStyle: String = "Default"
     public var widgetConfig: WidgetConfiguration = WidgetConfiguration()
 
     public struct BannerMessage: Identifiable, Equatable, Sendable {
@@ -104,6 +106,9 @@ public final class DevDockStore {
         activityLogs = try database.fetchActivityLogs()
         projectsRootDirectory = (try? database.getSetting(forKey: "projects_root_directory")) ?? ""
         organizeByWorkspace = ((try? database.getSetting(forKey: "organize_by_workspace")) ?? "true") != "false"
+        projectsGroupByCategory = (try? database.getSetting(forKey: "projects_group_by_category")) == "true"
+        let savedCardStyle = (try? database.getSetting(forKey: "projects_card_style"))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        projectsCardStyle = (savedCardStyle?.isEmpty == false) ? savedCardStyle! : "Default"
         autoCheckUpdates = ((try? database.getSetting(forKey: "auto_check_updates")) ?? "true") != "false"
         let savedSkipped = (try? database.getSetting(forKey: "skipped_update_version"))?.trimmingCharacters(in: .whitespacesAndNewlines)
         skippedUpdateVersion = (savedSkipped?.isEmpty == false) ? savedSkipped : nil
@@ -589,6 +594,18 @@ public final class DevDockStore {
     public func setOrganizeByWorkspace(_ enabled: Bool) throws {
         try database.setSetting(enabled ? "true" : "false", forKey: "organize_by_workspace")
         organizeByWorkspace = enabled
+    }
+
+    public func setProjectsGroupByCategory(_ enabled: Bool) throws {
+        try database.setSetting(enabled ? "true" : "false", forKey: "projects_group_by_category")
+        projectsGroupByCategory = enabled
+    }
+
+    public func setProjectsCardStyle(_ styleRawValue: String) throws {
+        let trimmed = styleRawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = trimmed.isEmpty ? "Default" : trimmed
+        try database.setSetting(resolved, forKey: "projects_card_style")
+        projectsCardStyle = resolved
     }
 
     public func workspaceTargetDirectory(for workspace: Workspace) -> String? {
@@ -1366,11 +1383,16 @@ public final class DevDockStore {
     public func selectedProjects(ids: [String]) -> [Project] {
         guard !ids.isEmpty else { return [] }
         let byId = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0) })
-        return ids.compactMap { byId[$0] }
+        var seen = Set<String>()
+        return ids.compactMap { id in
+            guard seen.insert(id).inserted else { return nil }
+            return byId[id]
+        }
     }
 
-    public func mostOpenedProjects(limit: Int = 5, workspaceId: String? = nil) -> [Project] {
+    public func mostOpenedProjects(limit: Int = 5, workspaceId: String? = nil, excluding excludedIds: Set<String> = []) -> [Project] {
         let filtered = filteredActiveProjects(workspaceId: workspaceId)
+            .filter { !excludedIds.contains($0.id) }
         return Array(
             filtered
                 .sorted { lhs, rhs in
@@ -1388,8 +1410,9 @@ public final class DevDockStore {
         )
     }
 
-    public func recentProjects(limit: Int = 5, workspaceId: String? = nil) -> [Project] {
+    public func recentProjects(limit: Int = 5, workspaceId: String? = nil, excluding excludedIds: Set<String> = []) -> [Project] {
         let filtered = filteredActiveProjects(workspaceId: workspaceId)
+            .filter { !excludedIds.contains($0.id) }
         return Array(
             filtered
                 .sorted { ($0.lastOpenedAt ?? $0.updatedAt) > ($1.lastOpenedAt ?? $1.updatedAt) }
@@ -1397,8 +1420,9 @@ public final class DevDockStore {
         )
     }
 
-    public func favoriteProjects(limit: Int = 5, workspaceId: String? = nil) -> [Project] {
-        let filtered = filteredActiveProjects(workspaceId: workspaceId).filter(\.isFavorite)
+    public func favoriteProjects(limit: Int = 5, workspaceId: String? = nil, excluding excludedIds: Set<String> = []) -> [Project] {
+        let filtered = filteredActiveProjects(workspaceId: workspaceId)
+            .filter { $0.isFavorite && !excludedIds.contains($0.id) }
         return Array(
             filtered
                 .sorted { ($0.lastOpenedAt ?? $0.updatedAt) > ($1.lastOpenedAt ?? $1.updatedAt) }

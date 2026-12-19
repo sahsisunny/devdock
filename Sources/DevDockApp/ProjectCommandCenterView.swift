@@ -265,7 +265,12 @@ struct ProjectCommandCenterView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color.primary.opacity(0.05), in: Capsule(style: .continuous))
+                    .devDockGlass(
+                        in: Capsule(style: .continuous),
+                        interactive: true,
+                        fallbackFill: Color.primary.opacity(0.05),
+                        fallbackBorder: Color.primary.opacity(0.08)
+                    )
                 }
                 .buttonStyle(.plain)
                 .help("Back to Projects")
@@ -373,13 +378,11 @@ struct ProjectCommandCenterView: View {
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(.primary)
                             .frame(width: 34, height: 34)
-                            .background(
-                                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                                    .fill(Color.primary.opacity(0.06))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
+                            .devDockGlass(
+                                in: Capsule(style: .continuous),
+                                interactive: true,
+                                fallbackFill: Color.primary.opacity(0.06),
+                                fallbackBorder: Color.primary.opacity(0.10)
                             )
                     }
                     .menuStyle(.borderlessButton)
@@ -424,7 +427,7 @@ struct ProjectCommandCenterView: View {
                     .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
                 }
                 .padding(10)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
             }
         }
         .padding(.horizontal, 24)
@@ -473,21 +476,14 @@ struct ProjectCommandCenterView: View {
                                     .padding(.vertical, 1)
                                     .background(
                                         (isSelected ? Color.accentColor : Color.primary).opacity(0.14),
-                                        in: Capsule()
+                                        in: Capsule(style: .continuous)
                                     )
                             }
                         }
                         .foregroundStyle(isSelected ? Color.primary : .secondary)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(isSelected ? Color.accentColor.opacity(0.35) : Color.clear, lineWidth: 1)
-                        )
+                        .modifier(CommandCenterTabPillStyle(isSelected: isSelected))
                     }
                     .buttonStyle(.plain)
                 }
@@ -521,7 +517,7 @@ struct ProjectCommandCenterView: View {
                                 .foregroundStyle(Color(hex: workspace.colorHex))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(Color(hex: workspace.colorHex).opacity(0.12), in: Capsule())
+                                .background(Color(hex: workspace.colorHex).opacity(0.12), in: Capsule(style: .continuous))
                         }
 
                         if let ide {
@@ -533,7 +529,7 @@ struct ProjectCommandCenterView: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.05), in: Capsule())
+                            .background(Color.primary.opacity(0.05), in: Capsule(style: .continuous))
                         }
 
                         if liveProject.hasConfiguredDirectory, let dir = liveProject.directory {
@@ -549,7 +545,7 @@ struct ProjectCommandCenterView: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.05), in: Capsule())
+                            .background(Color.primary.opacity(0.05), in: Capsule(style: .continuous))
                         }
 
                         Spacer(minLength: 4)
@@ -948,14 +944,14 @@ struct ProjectCommandCenterView: View {
                     } label: {
                         Label("Check All", systemImage: "waveform.path.ecg")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(DevDockSecondaryButtonStyle())
                 }
                 Button {
                     deploymentSheetMode = .create
                 } label: {
                     Label("Add URL / Store", systemImage: "plus")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(DevDockPrimaryButtonStyle())
             }
 
             // GitHub Actions Section
@@ -1007,7 +1003,12 @@ struct ProjectCommandCenterView: View {
                                         }
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
-                                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                                        .devDockGlass(
+                                            in: RoundedRectangle(cornerRadius: DevDockMetrics.chipCornerRadius, style: .continuous),
+                                            interactive: true,
+                                            fallbackFill: Color.primary.opacity(0.05),
+                                            fallbackBorder: Color.primary.opacity(0.08)
+                                        )
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -1119,8 +1120,7 @@ struct ProjectCommandCenterView: View {
                                         } label: {
                                             Label("Open URL", systemImage: "arrow.up.right.square")
                                         }
-                                        .buttonStyle(.borderedProminent)
-                                        .controlSize(.small)
+                                        .buttonStyle(DevDockPrimaryButtonStyle(compact: true))
                                     }
 
                                     Button {
@@ -1132,30 +1132,28 @@ struct ProjectCommandCenterView: View {
                                             Label("Check", systemImage: "waveform.path.ecg")
                                         }
                                     }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
+                                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
 
                                     Button("Copy") {
                                         NSPasteboard.general.clearContents()
                                         NSPasteboard.general.setString(dep.url, forType: .string)
                                     }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
+                                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
 
                                     Spacer()
 
                                     Button("Edit") {
                                         deploymentSheetMode = .edit(dep)
                                     }
-                                    .buttonStyle(.plain)
-                                    .font(.system(size: 12))
+                                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
 
                                     Button(role: .destructive) {
                                         try? store.deleteDeployment(dep)
                                     } label: {
                                         Image(systemName: "trash")
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(DevDockIconButtonStyle(size: 28, isDestructive: true))
+                                    .help("Delete Deployment")
                                 }
                             }
                         }
@@ -1191,7 +1189,7 @@ struct ProjectCommandCenterView: View {
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
-                                        .background(Color.primary.opacity(0.06), in: Capsule())
+                                        .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
                                 }
                             }
                         }
@@ -1278,7 +1276,7 @@ struct ProjectCommandCenterView: View {
                                                 .foregroundStyle(.secondary)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
-                                                .background(Color.primary.opacity(0.06), in: Capsule())
+                                                .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
                                         }
                                     }
                                     Text("\(run.displayTitle)  ·  \(run.event)  ·  \(run.updatedAt.relativeFormatted)")
@@ -1363,7 +1361,7 @@ struct ProjectCommandCenterView: View {
                 } label: {
                     Label("Add Link", systemImage: "plus")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(DevDockPrimaryButtonStyle())
             }
 
             // Quick Add Bar (auto-infers link type from URL)
@@ -1429,7 +1427,12 @@ struct ProjectCommandCenterView: View {
                                         }
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
-                                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                                        .devDockGlass(
+                                            in: RoundedRectangle(cornerRadius: DevDockMetrics.chipCornerRadius, style: .continuous),
+                                            interactive: true,
+                                            fallbackFill: Color.primary.opacity(0.05),
+                                            fallbackBorder: Color.primary.opacity(0.08)
+                                        )
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -1509,30 +1512,28 @@ struct ProjectCommandCenterView: View {
                                         } label: {
                                             Label("Open", systemImage: "arrow.up.right.square")
                                         }
-                                        .buttonStyle(.borderedProminent)
-                                        .controlSize(.small)
+                                        .buttonStyle(DevDockPrimaryButtonStyle(compact: true))
                                     }
                                     Button("Copy") {
                                         NSPasteboard.general.clearContents()
                                         NSPasteboard.general.setString(link.url, forType: .string)
                                     }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
+                                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
 
                                     Spacer()
 
                                     Button("Edit") {
                                         linkSheetMode = .edit(link)
                                     }
-                                    .buttonStyle(.plain)
-                                    .font(.system(size: 12))
+                                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
 
                                     Button(role: .destructive) {
                                         try? store.deleteProjectLink(link)
                                     } label: {
                                         Image(systemName: "trash")
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(DevDockIconButtonStyle(size: 28, isDestructive: true))
+                                    .help("Delete Link")
                                 }
                             }
                         }
@@ -1855,7 +1856,7 @@ struct ProjectCommandCenterView: View {
                                                 .foregroundStyle(.secondary)
                                                 .padding(.horizontal, 7)
                                                 .padding(.vertical, 2)
-                                                .background(Color.primary.opacity(0.06), in: Capsule())
+                                                .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
                                         }
                                     }
                                 } else {
@@ -1878,7 +1879,7 @@ struct ProjectCommandCenterView: View {
                                                 .font(.system(size: 11.5, weight: .medium))
                                                 .padding(.horizontal, 8)
                                                 .padding(.vertical, 3)
-                                                .background(Color.primary.opacity(0.06), in: Capsule())
+                                                .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
                                         }
                                     }
                                 }
@@ -2055,6 +2056,25 @@ struct AISummaryBanner: View {
                     }
                 }
             }
+        }
+    }
+}
+
+private struct CommandCenterTabPillStyle: ViewModifier {
+    let isSelected: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isSelected {
+            content.devDockGlass(
+                in: Capsule(style: .continuous),
+                interactive: true,
+                tint: Color.accentColor.opacity(0.24),
+                fallbackFill: Color.accentColor.opacity(0.18),
+                fallbackBorder: Color.accentColor.opacity(0.35)
+            )
+        } else {
+            content
         }
     }
 }

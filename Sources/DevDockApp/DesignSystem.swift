@@ -136,6 +136,15 @@ public struct WindowTitlebarConfigurator: NSViewRepresentable {
     }
 
     private final class TitlebarObserverView: NSView {
+        nonisolated(unsafe) private var eventMonitor: Any?
+        private weak var observedWindow: NSWindow?
+
+        deinit {
+            if let eventMonitor {
+                NSEvent.removeMonitor(eventMonitor)
+            }
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             configureIfNeeded()
@@ -143,9 +152,112 @@ public struct WindowTitlebarConfigurator: NSViewRepresentable {
 
         func configureIfNeeded() {
             DispatchQueue.main.async { [weak self] in
-                guard let window = self?.window else { return }
+                guard let self else { return }
+                guard let window = self.window else {
+                    self.removeEventMonitor()
+                    self.observedWindow = nil
+                    return
+                }
                 window.titlebarSeparatorStyle = .none
+                window.titleVisibility = .hidden
+                window.isMovable = true
+                window.collectionBehavior.insert(.fullScreenPrimary)
+                self.installEventMonitorIfNeeded(for: window)
             }
+        }
+
+        private func installEventMonitorIfNeeded(for window: NSWindow) {
+            if observedWindow === window, eventMonitor != nil {
+                return
+            }
+            removeEventMonitor()
+            observedWindow = window
+            eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self, weak window] event in
+                guard let self, let window, event.window === window else {
+                    return event
+                }
+                return self.handleTitlebarMouseDown(event, in: window)
+            }
+        }
+
+        private func removeEventMonitor() {
+            if let eventMonitor {
+                NSEvent.removeMonitor(eventMonitor)
+                self.eventMonitor = nil
+            }
+        }
+
+        private func handleTitlebarMouseDown(_ event: NSEvent, in window: NSWindow) -> NSEvent? {
+            guard event.clickCount == 2,
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  window.isVisible,
+                  window.attachedSheet == nil,
+                  NSApp.modalWindow == nil,
+                  !window.styleMask.contains(.fullScreen) else {
+                return event
+            }
+
+            let location = event.locationInWindow
+            guard isPointInTitlebar(location, in: window) else {
+                return event
+            }
+
+            if isInteractiveControl(at: location, in: window) {
+                return event
+            }
+
+            let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
+            switch action {
+            case "None":
+                return event
+            case "Minimize":
+                DispatchQueue.main.async { [weak window] in
+                    window?.performMiniaturize(nil)
+                }
+                return nil
+            default:
+                // Covers "Maximize", "Fill", and unset default on macOS.
+                DispatchQueue.main.async { [weak window] in
+                    window?.performZoom(nil)
+                }
+                return nil
+            }
+        }
+
+        private func isPointInTitlebar(_ point: NSPoint, in window: NSWindow) -> Bool {
+            let windowHeight = window.frame.height
+            let contentTop = window.contentLayoutRect.maxY
+            let measuredTitlebarHeight = windowHeight - contentTop
+
+            let titlebarBottom: CGFloat
+            if measuredTitlebarHeight >= 24 {
+                titlebarBottom = contentTop
+            } else if let safeTop = window.contentView?.safeAreaInsets.top, safeTop >= 24 {
+                titlebarBottom = windowHeight - safeTop
+            } else {
+                titlebarBottom = windowHeight - 52
+            }
+
+            return point.y >= titlebarBottom && point.y <= windowHeight
+        }
+
+        private func isInteractiveControl(at point: NSPoint, in window: NSWindow) -> Bool {
+            guard let rootView = window.contentView?.superview ?? window.contentView else {
+                return false
+            }
+            let hitPoint = rootView.convert(point, from: nil)
+            var current: NSView? = rootView.hitTest(hitPoint)
+            while let view = current {
+                if view is NSControl {
+                    return true
+                }
+                let className = NSStringFromClass(type(of: view))
+                if className.contains("Button") || className.contains("TextField") || className.contains("SearchField") || className.contains("Segmented") {
+                    return true
+                }
+                current = view.superview
+            }
+            return false
         }
     }
 }
@@ -173,8 +285,13 @@ public extension Color {
 }
 
 public enum DevDockMetrics {
-    public static let cardCornerRadius: CGFloat = 12
-    public static let controlCornerRadius: CGFloat = 8
+    /// Apple macOS 26+ Liquid Glass concentric corner radii (always `style: .continuous`).
+    public static let modalCornerRadius: CGFloat = 20
+    public static let cardCornerRadius: CGFloat = 16
+    public static let compactCardCornerRadius: CGFloat = 14
+    public static let listRowCornerRadius: CGFloat = 12
+    public static let controlCornerRadius: CGFloat = 12
+    public static let chipCornerRadius: CGFloat = 8
     public static let cardPadding: CGFloat = 16
     public static let pagePadding: CGFloat = 24
     public static let sectionSpacing: CGFloat = 20
@@ -188,16 +305,40 @@ public struct DevDockTextFieldStyle: TextFieldStyle {
         configuration
             .textFieldStyle(.plain)
             .font(.system(size: 13))
-            .padding(.horizontal, 11)
+            .padding(.horizontal, 14)
             .frame(height: 34)
             .background(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
+                Capsule(style: .continuous)
                     .fill(Color(nsColor: .textBackgroundColor))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
+                Capsule(style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
             )
+    }
+}
+
+public extension View {
+    /// Applies native macOS 26+ Liquid Glass for floating controls and navigation chrome,
+    /// falling back to the provided solid/translucent background on macOS 14–15.
+    @ViewBuilder
+    func devDockGlass<S: InsettableShape, Fallback: ShapeStyle>(
+        in shape: S,
+        interactive: Bool = false,
+        tint: Color? = nil,
+        fallbackFill: Fallback,
+        fallbackBorder: Color = Color.primary.opacity(0.10),
+        borderWidth: CGFloat = 1
+    ) -> some View {
+        if #available(macOS 26.0, *) {
+            let baseGlass: Glass = tint.map { Glass.regular.tint($0) } ?? .regular
+            let resolvedGlass: Glass = interactive ? baseGlass.interactive() : baseGlass
+            self.glassEffect(resolvedGlass, in: shape)
+        } else {
+            self
+                .background(shape.fill(fallbackFill))
+                .overlay(shape.strokeBorder(fallbackBorder, lineWidth: borderWidth))
+        }
     }
 }
 
@@ -215,16 +356,118 @@ public struct DevDockSelectBox<Content: View>: View {
             .labelsHidden()
             .buttonStyle(.borderless)
             .font(.system(size: 13))
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .frame(maxWidth: maxWidth, minHeight: 34, maxHeight: 34, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .fill(Color(nsColor: .textBackgroundColor))
+            .devDockGlass(
+                in: Capsule(style: .continuous),
+                interactive: true,
+                fallbackFill: Color(nsColor: .textBackgroundColor),
+                fallbackBorder: Color.primary.opacity(0.12)
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
-            )
+    }
+}
+
+public struct DevDockSegmentedPicker<Option: Hashable>: View {
+    public let options: [Option]
+    @Binding public var selection: Option
+    private let label: (Option) -> String
+    @Namespace private var thumbNamespace
+
+    public init(
+        options: [Option],
+        selection: Binding<Option>,
+        label: @escaping (Option) -> String
+    ) {
+        self.options = options
+        self._selection = selection
+        self.label = label
+    }
+
+    public var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { option in
+                let isSelected = selection == option
+                Button {
+                    withAnimation(.spring(response: 0.26, dampingFraction: 0.82)) {
+                        selection = option
+                    }
+                } label: {
+                    Text(label(option))
+                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? Color.white : Color.primary.opacity(0.85))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 26)
+                        .background {
+                            if isSelected {
+                                Capsule(style: .continuous)
+                                    .fill(Color.accentColor)
+                                    .shadow(color: Color.accentColor.opacity(0.28), radius: 3, x: 0, y: 1)
+                                    .matchedGeometryEffect(id: "activeSegment", in: thumbNamespace)
+                            }
+                        }
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .devDockGlass(
+            in: Capsule(style: .continuous),
+            interactive: false,
+            fallbackFill: Color.primary.opacity(0.06),
+            fallbackBorder: Color.primary.opacity(0.10)
+        )
+    }
+}
+
+public struct DevDockCheckboxStyle: ToggleStyle {
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.2, dampingFraction: 0.78)) {
+                configuration.isOn.toggle()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(
+                            configuration.isOn
+                            ? Color.accentColor
+                            : Color(nsColor: .textBackgroundColor)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    configuration.isOn
+                                    ? Color.accentColor
+                                    : Color.primary.opacity(0.24),
+                                    lineWidth: 1.25
+                                )
+                        )
+                        .shadow(
+                            color: configuration.isOn ? Color.accentColor.opacity(0.25) : Color.black.opacity(0.04),
+                            radius: configuration.isOn ? 3 : 1,
+                            x: 0,
+                            y: 1
+                        )
+
+                    if configuration.isOn {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
+                .frame(width: 17, height: 17)
+
+                configuration.label
+                    .foregroundStyle(.primary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -259,13 +502,13 @@ public struct DevDockPrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(.white)
             .padding(.horizontal, compact ? 11 : 14)
             .frame(height: compact ? 28 : 34)
-            .background(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .fill(Color.accentColor.opacity(configuration.isPressed ? 0.82 : 1.0))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+            .devDockGlass(
+                in: Capsule(style: .continuous),
+                interactive: true,
+                tint: Color.accentColor.opacity(configuration.isPressed ? 0.62 : 0.74),
+                fallbackFill: Color.accentColor.opacity(configuration.isPressed ? 0.82 : 1.0),
+                fallbackBorder: Color.white.opacity(0.18),
+                borderWidth: 0.75
             )
     }
 }
@@ -282,16 +525,12 @@ public struct DevDockSecondaryButtonStyle: ButtonStyle {
             .foregroundStyle(isDestructive ? Color.red : Color.primary)
             .padding(.horizontal, compact ? 10 : 12)
             .frame(height: compact ? 28 : 34)
-            .background(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.10 : 0.06))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .strokeBorder(
-                        isDestructive ? Color.red.opacity(0.28) : Color.primary.opacity(0.10),
-                        lineWidth: 1
-                    )
+            .devDockGlass(
+                in: Capsule(style: .continuous),
+                interactive: true,
+                tint: isDestructive ? Color.red.opacity(0.22) : nil,
+                fallbackFill: Color.primary.opacity(configuration.isPressed ? 0.10 : 0.06),
+                fallbackBorder: isDestructive ? Color.red.opacity(0.28) : Color.primary.opacity(0.10)
             )
     }
 }
@@ -305,16 +544,12 @@ public struct DevDockIconButtonStyle: ButtonStyle {
             .font(.system(size: size <= 28 ? 12 : 13.5, weight: .medium))
             .foregroundStyle(isDestructive ? Color.red : Color.primary)
             .frame(width: size, height: size)
-            .background(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.10 : 0.06))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous)
-                    .strokeBorder(
-                        isDestructive ? Color.red.opacity(0.28) : Color.primary.opacity(0.10),
-                        lineWidth: 1
-                    )
+            .devDockGlass(
+                in: Capsule(style: .continuous),
+                interactive: true,
+                tint: isDestructive ? Color.red.opacity(0.22) : nil,
+                fallbackFill: Color.primary.opacity(configuration.isPressed ? 0.10 : 0.06),
+                fallbackBorder: isDestructive ? Color.red.opacity(0.28) : Color.primary.opacity(0.10)
             )
     }
 }
@@ -882,13 +1117,12 @@ public struct FilterChip: View {
             .foregroundStyle(isSelected ? .white : .primary)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(isSelected ? color : Color.primary.opacity(0.06))
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(isSelected ? color : Color.primary.opacity(0.08), lineWidth: 1)
+            .devDockGlass(
+                in: Capsule(style: .continuous),
+                interactive: true,
+                tint: isSelected ? color.opacity(0.85) : nil,
+                fallbackFill: isSelected ? color : Color.primary.opacity(0.06),
+                fallbackBorder: isSelected ? color : Color.primary.opacity(0.08)
             )
         }
         .buttonStyle(.plain)

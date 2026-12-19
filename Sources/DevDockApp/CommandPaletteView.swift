@@ -77,7 +77,7 @@ struct CommandPaletteView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
-                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: DevDockMetrics.chipCornerRadius, style: .continuous))
                 }
                 .padding(16)
 
@@ -164,10 +164,10 @@ struct CommandPaletteView: View {
                 .frame(maxHeight: 340)
             }
             .frame(width: 560)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+            .devDockGlass(
+                in: RoundedRectangle(cornerRadius: DevDockMetrics.modalCornerRadius, style: .continuous),
+                fallbackFill: Material.regular,
+                fallbackBorder: Color.primary.opacity(0.12)
             )
             .shadow(color: .black.opacity(0.25), radius: 28, x: 0, y: 12)
         }

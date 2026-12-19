@@ -84,7 +84,7 @@ struct ActivityFeedView: View {
                                                 .foregroundStyle(.secondary)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
-                                                .background(Color.primary.opacity(0.06), in: Capsule())
+                                                .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
                                         }
                                     }
 
@@ -400,8 +400,12 @@ struct CategoriesManagerView: View {
                                                     .font(.system(size: 12, weight: .medium))
                                                     .padding(.horizontal, 10)
                                                     .padding(.vertical, 6)
-                                                    .background(Color.primary.opacity(0.05), in: Capsule())
-                                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 1))
+                                                    .devDockGlass(
+                                                        in: Capsule(style: .continuous),
+                                                        interactive: true,
+                                                        fallbackFill: Color.primary.opacity(0.05),
+                                                        fallbackBorder: Color.primary.opacity(0.10)
+                                                    )
                                             }
                                             .buttonStyle(.plain)
                                         }
@@ -444,7 +448,7 @@ struct CategoriesManagerView: View {
                                 .textFieldStyle(DevDockTextFieldStyle())
 
                             Toggle("Hidden/Archived", isOn: $newStatusArchived)
-                                .toggleStyle(.checkbox)
+                                .toggleStyle(DevDockCheckboxStyle())
                                 .font(.system(size: 12.5))
 
                             Button("Add Status") {
@@ -483,7 +487,7 @@ struct CategoriesManagerView: View {
                                                     .foregroundStyle(.secondary)
                                                     .padding(.horizontal, 5)
                                                     .padding(.vertical, 2)
-                                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                                                    .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
                                             }
                                         }
                                         Text("\(count) project\(count == 1 ? "" : "s")")
@@ -556,8 +560,13 @@ struct CategoriesManagerView: View {
                                                     .foregroundStyle(Color(hex: preset.colorHex))
                                                     .padding(.horizontal, 10)
                                                     .padding(.vertical, 6)
-                                                    .background(Color(hex: preset.colorHex).opacity(0.10), in: Capsule())
-                                                    .overlay(Capsule().strokeBorder(Color(hex: preset.colorHex).opacity(0.24), lineWidth: 1))
+                                                    .devDockGlass(
+                                                        in: Capsule(style: .continuous),
+                                                        interactive: true,
+                                                        tint: Color(hex: preset.colorHex).opacity(0.16),
+                                                        fallbackFill: Color(hex: preset.colorHex).opacity(0.10),
+                                                        fallbackBorder: Color(hex: preset.colorHex).opacity(0.24)
+                                                    )
                                             }
                                             .buttonStyle(.plain)
                                         }
@@ -748,6 +757,7 @@ struct StatusEditorSheet: View {
                     }
                 }
                 Toggle("Hide from normal active views (Archived)", isOn: $isArchived)
+                    .toggleStyle(DevDockCheckboxStyle())
                     .font(.system(size: 13))
             }
             .padding(16)
@@ -939,9 +949,6 @@ struct AppSettingsView: View {
                     iconColor: .secondary
                 )
 
-                // Software Updates
-                SoftwareUpdatesSettingsCard(store: store)
-
                 // Appearance & Apple Intelligence
                 SurfaceCard(padding: 18) {
                     VStack(alignment: .leading, spacing: 14) {
@@ -956,13 +963,11 @@ struct AppSettingsView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Picker("Theme", selection: $appearanceMode) {
-                                ForEach(AppearanceMode.allCases) { mode in
-                                    Text(mode.displayName).tag(mode)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
+                            DevDockSegmentedPicker(
+                                options: AppearanceMode.allCases,
+                                selection: $appearanceMode,
+                                label: { $0.displayName }
+                            )
                             .frame(width: 240)
                             .onChange(of: appearanceMode) { _, newValue in
                                 try? store.database.setSetting(newValue.rawValue, forKey: "appearance_mode")
@@ -1044,15 +1049,13 @@ struct AppSettingsView: View {
                                         }
                                     }
                                 }
-
-                                widgetScaleControl()
                             }
 
                         Toggle("Show open count badges (e.g. 12×)", isOn: Binding(
                             get: { store.widgetConfig.statusBarShowOpenCounts },
                             set: { value in updateWidgetConfig { $0.statusBarShowOpenCounts = value } }
                         ))
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(DevDockCheckboxStyle())
                         .font(.system(size: 12.5))
 
                         widgetSelectedProjectsControl()
@@ -1073,7 +1076,7 @@ struct AppSettingsView: View {
                                             Label(section.displayName, systemImage: section.systemImage)
                                                 .font(.system(size: 12.5))
                                         }
-                                        .toggleStyle(.checkbox)
+                                        .toggleStyle(DevDockCheckboxStyle())
                                     }
                                 }
                             }
@@ -1455,63 +1458,6 @@ struct AppSettingsView: View {
         try? store.saveWidgetConfig(config)
     }
 
-    @ViewBuilder
-    private func widgetScaleControl() -> some View {
-        let currentScale = DevDockCore.WidgetConfiguration.clampedScale(store.widgetConfig.statusBarWidgetScale)
-
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Widget Size")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 6) {
-                Button {
-                    updateWidgetConfig { config in
-                        config.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(currentScale - 0.05)
-                    }
-                } label: {
-                    Image(systemName: "minus")
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .buttonStyle(DevDockIconButtonStyle(size: 28))
-                .disabled(currentScale <= 0.851)
-                .help("Decrease widget size")
-
-                Button {
-                    updateWidgetConfig { config in
-                        config.statusBarWidgetScale = 1.0
-                    }
-                } label: {
-                    Text("\(Int((currentScale * 100).rounded()))%")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .frame(minWidth: 44)
-                }
-                .buttonStyle(.plain)
-                .help("Reset widget size to 100%")
-
-                Button {
-                    updateWidgetConfig { config in
-                        config.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(currentScale + 0.05)
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .buttonStyle(DevDockIconButtonStyle(size: 28))
-                .disabled(currentScale >= 1.349)
-                .help("Increase widget size")
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 1)
-            )
-        }
-    }
-
     private func widgetSectionBinding(_ section: WidgetSectionKind) -> Binding<Bool> {
         Binding(
             get: {
@@ -1613,9 +1559,13 @@ struct AppSettingsView: View {
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.12), in: Capsule())
-                        .overlay(
-                            Capsule().strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 0.75)
+                        .devDockGlass(
+                            in: Capsule(style: .continuous),
+                            interactive: true,
+                            tint: Color.accentColor.opacity(0.18),
+                            fallbackFill: Color.accentColor.opacity(0.12),
+                            fallbackBorder: Color.accentColor.opacity(0.25),
+                            borderWidth: 0.75
                         )
                     }
                 }

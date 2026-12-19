@@ -87,7 +87,7 @@ struct InstallerView: View {
                         .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.14), in: Capsule())
+                        .background(Color.accentColor.opacity(0.14), in: Capsule(style: .continuous))
                 }
 
                 Text("Developer Workspace & Project Command Center for macOS")
@@ -223,7 +223,7 @@ struct InstallerView: View {
             Spacer(minLength: 0)
         }
         .padding(8)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: DevDockMetrics.controlCornerRadius, style: .continuous))
     }
 
     private func performInstall() async {

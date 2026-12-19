@@ -11,6 +11,66 @@ private struct WidgetContentHeightKey: PreferenceKey {
     }
 }
 
+private enum WidgetSurfaceColors {
+    static func windowBackground(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark
+            ? Color(red: 0.11, green: 0.11, blue: 0.12).opacity(0.94)
+            : Color(red: 0.96, green: 0.96, blue: 0.97).opacity(0.95)
+    }
+
+    static func cardFill(for colorScheme: ColorScheme, isHovered: Bool = false) -> Color {
+        if colorScheme == .dark {
+            return Color.white.opacity(isHovered ? 0.11 : 0.065)
+        }
+        return isHovered ? Color(red: 0.94, green: 0.94, blue: 0.96) : Color.white
+    }
+}
+
+private struct StatusBarWindowAppearanceSync: NSViewRepresentable {
+    let colorScheme: ColorScheme
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            applyAppearance(to: view.window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            applyAppearance(to: nsView.window)
+        }
+    }
+
+    private func applyAppearance(to window: NSWindow?) {
+        guard let window else { return }
+        let className = NSStringFromClass(type(of: window))
+        // Never override the menu bar status icon window itself.
+        guard !className.contains("NSStatusBarWindow") else { return }
+        let target = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+        if window.appearance?.name != target?.name {
+            window.appearance = target
+        }
+    }
+}
+
+private struct StatusBarWindowBackgroundModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    WidgetSurfaceColors.windowBackground(for: colorScheme)
+                    StatusBarWindowAppearanceSync(colorScheme: colorScheme)
+                        .allowsHitTesting(false)
+                }
+                .ignoresSafeArea()
+            }
+    }
+}
+
 struct StatusBarWidgetView: View {
     let store: DevDockStore?
     let onOpenProjectInApp: (Project) -> Void
@@ -19,10 +79,6 @@ struct StatusBarWidgetView: View {
     @State private var isConfiguring = false
     @State private var contentHeight: CGFloat = 340
     @State private var configHeight: CGFloat = 340
-
-    private var scale: CGFloat {
-        CGFloat(DevDockCore.WidgetConfiguration.clampedScale(store?.widgetConfig.statusBarWidgetScale ?? 1.0))
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,17 +110,8 @@ struct StatusBarWidgetView: View {
                 .frame(height: 220)
             }
         }
-        .frame(width: (360 * scale).rounded())
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-
-    private func adjustStatusBarScale(_ delta: Double) {
-        guard let store else { return }
-        var updated = store.widgetConfig
-        updated.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(
-            updated.statusBarWidgetScale + delta
-        )
-        try? store.saveWidgetConfig(updated)
+        .frame(width: 360)
+        .modifier(StatusBarWindowBackgroundModifier())
     }
 
     private var headerBar: some View {
@@ -88,30 +135,6 @@ struct StatusBarWidgetView: View {
             }
 
             Spacer(minLength: 4)
-
-            if store != nil {
-                HStack(spacing: 2) {
-                    Button {
-                        adjustStatusBarScale(-0.05)
-                    } label: {
-                        Image(systemName: "minus")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .buttonStyle(DevDockIconButtonStyle(size: 22))
-                    .disabled(scale <= 0.851)
-                    .help("Decrease widget size")
-
-                    Button {
-                        adjustStatusBarScale(0.05)
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .buttonStyle(DevDockIconButtonStyle(size: 22))
-                    .disabled(scale >= 1.349)
-                    .help("Increase widget size")
-                }
-            }
 
             Button {
                 onOpenMainWindow()
@@ -143,21 +166,16 @@ struct StatusBarWidgetView: View {
         let workspaceId = store.widgetConfig.statusBarWorkspaceFilterId
         let limit = store.widgetConfig.maxProjectsInStatusBar
         let showCounts = store.widgetConfig.statusBarShowOpenCounts
+        let resolved = buildResolvedWidgetSections(
+            store: store,
+            selectedProjects: selectedItems,
+            sections: sections,
+            projectLimit: limit,
+            notesLimit: min(limit, 5),
+            workspaceId: workspaceId
+        )
 
-        let hasAnyItems = !selectedItems.isEmpty || sections.contains { section in
-            switch section {
-            case .mostOpened:
-                return !store.mostOpenedProjects(limit: limit, workspaceId: workspaceId).isEmpty
-            case .favorites:
-                return !store.favoriteProjects(limit: limit, workspaceId: workspaceId).isEmpty
-            case .recent:
-                return !store.recentProjects(limit: limit, workspaceId: workspaceId).isEmpty
-            case .pinnedNotes:
-                return !store.pinnedNotes(limit: limit, workspaceId: workspaceId).isEmpty
-            }
-        }
-
-        if !hasAnyItems {
+        if resolved.isEmpty {
             VStack(spacing: 10) {
                 Image(systemName: "tray")
                     .font(.system(size: 24))
@@ -180,12 +198,8 @@ struct StatusBarWidgetView: View {
                 WidgetSectionsStack(
                     store: store,
                     selectedProjects: selectedItems,
-                    sections: sections,
-                    projectLimit: limit,
-                    notesLimit: min(limit, 5),
-                    workspaceId: workspaceId,
+                    resolvedSections: resolved.sections,
                     showOpenCounts: showCounts,
-                    scale: scale,
                     onOpenProjectInApp: onOpenProjectInApp
                 )
                 .padding(12)
@@ -195,7 +209,7 @@ struct StatusBarWidgetView: View {
                     }
                 )
             }
-            .frame(height: min(max(contentHeight, 120), (440 * scale).rounded()))
+            .frame(height: min(max(contentHeight, 120), 440))
             .onPreferenceChange(WidgetContentHeightKey.self) { height in
                 if height > 0 {
                     contentHeight = height
@@ -207,25 +221,76 @@ struct StatusBarWidgetView: View {
 
 // MARK: - Shared Widget Sections & Rows
 
+private enum ResolvedWidgetSection: Identifiable {
+    case projects(kind: WidgetSectionKind, color: Color, items: [Project])
+    case notes([(note: ProjectNote, project: Project)])
+
+    var id: String {
+        switch self {
+        case .projects(let kind, _, _): return kind.rawValue
+        case .notes: return WidgetSectionKind.pinnedNotes.rawValue
+        }
+    }
+}
+
 private func orderedSections(_ selected: [WidgetSectionKind], fallback: [WidgetSectionKind]) -> [WidgetSectionKind] {
     let source = selected.isEmpty ? fallback : selected
     let set = Set(source)
     return WidgetSectionKind.allCases.filter { set.contains($0) }
 }
 
+@MainActor
+private func buildResolvedWidgetSections(
+    store: DevDockStore,
+    selectedProjects: [Project],
+    sections: [WidgetSectionKind],
+    projectLimit: Int,
+    notesLimit: Int,
+    workspaceId: String?
+) -> (sections: [ResolvedWidgetSection], isEmpty: Bool) {
+    var seenProjectIds = Set(selectedProjects.map(\.id))
+    var resolved: [ResolvedWidgetSection] = []
+
+    for section in sections {
+        switch section {
+        case .mostOpened:
+            let items = store.mostOpenedProjects(limit: projectLimit, workspaceId: workspaceId, excluding: seenProjectIds)
+            if !items.isEmpty {
+                seenProjectIds.formUnion(items.map(\.id))
+                resolved.append(.projects(kind: section, color: .orange, items: items))
+            }
+        case .favorites:
+            let items = store.favoriteProjects(limit: projectLimit, workspaceId: workspaceId, excluding: seenProjectIds)
+            if !items.isEmpty {
+                seenProjectIds.formUnion(items.map(\.id))
+                resolved.append(.projects(kind: section, color: .yellow, items: items))
+            }
+        case .recent:
+            let items = store.recentProjects(limit: projectLimit, workspaceId: workspaceId, excluding: seenProjectIds)
+            if !items.isEmpty {
+                seenProjectIds.formUnion(items.map(\.id))
+                resolved.append(.projects(kind: section, color: .blue, items: items))
+            }
+        case .pinnedNotes:
+            let notes = store.pinnedNotes(limit: notesLimit, workspaceId: workspaceId)
+            if !notes.isEmpty {
+                resolved.append(.notes(notes))
+            }
+        }
+    }
+
+    return (resolved, selectedProjects.isEmpty && resolved.isEmpty)
+}
+
 private struct WidgetSectionsStack: View {
     let store: DevDockStore
     let selectedProjects: [Project]
-    let sections: [WidgetSectionKind]
-    let projectLimit: Int
-    let notesLimit: Int
-    let workspaceId: String?
+    let resolvedSections: [ResolvedWidgetSection]
     let showOpenCounts: Bool
-    let scale: CGFloat
     let onOpenProjectInApp: (Project) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14 * scale) {
+        VStack(alignment: .leading, spacing: 14) {
             if !selectedProjects.isEmpty {
                 projectSection(
                     title: "Selected Projects",
@@ -235,43 +300,17 @@ private struct WidgetSectionsStack: View {
                 )
             }
 
-            ForEach(sections) { section in
+            ForEach(resolvedSections) { section in
                 switch section {
-                case .mostOpened:
-                    let items = store.mostOpenedProjects(limit: projectLimit, workspaceId: workspaceId)
-                    if !items.isEmpty {
-                        projectSection(
-                            title: section.displayName,
-                            systemImage: section.systemImage,
-                            color: .orange,
-                            projects: items
-                        )
-                    }
-                case .favorites:
-                    let items = store.favoriteProjects(limit: projectLimit, workspaceId: workspaceId)
-                    if !items.isEmpty {
-                        projectSection(
-                            title: section.displayName,
-                            systemImage: section.systemImage,
-                            color: .yellow,
-                            projects: items
-                        )
-                    }
-                case .recent:
-                    let items = store.recentProjects(limit: projectLimit, workspaceId: workspaceId)
-                    if !items.isEmpty {
-                        projectSection(
-                            title: section.displayName,
-                            systemImage: section.systemImage,
-                            color: .blue,
-                            projects: items
-                        )
-                    }
-                case .pinnedNotes:
-                    let notes = store.pinnedNotes(limit: notesLimit, workspaceId: workspaceId)
-                    if !notes.isEmpty {
-                        notesSection(notes: notes)
-                    }
+                case .projects(let kind, let color, let items):
+                    projectSection(
+                        title: kind.displayName,
+                        systemImage: kind.systemImage,
+                        color: color,
+                        projects: items
+                    )
+                case .notes(let notes):
+                    notesSection(notes: notes)
                 }
             }
         }
@@ -292,7 +331,7 @@ private struct WidgetSectionsStack: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
+                    .background(Color.primary.opacity(0.07), in: Capsule(style: .continuous))
             }
             .padding(.horizontal, 2)
 
@@ -302,7 +341,6 @@ private struct WidgetSectionsStack: View {
                         store: store,
                         project: project,
                         showOpenCount: showOpenCounts,
-                        scale: scale,
                         onOpenProjectInApp: onOpenProjectInApp
                     )
                 }
@@ -325,7 +363,7 @@ private struct WidgetSectionsStack: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
+                    .background(Color.primary.opacity(0.07), in: Capsule(style: .continuous))
             }
             .padding(.horizontal, 2)
 
@@ -334,7 +372,6 @@ private struct WidgetSectionsStack: View {
                     WidgetPinnedNoteRow(
                         note: item.note,
                         project: item.project,
-                        scale: scale,
                         onInspectProject: { onOpenProjectInApp(item.project) }
                     )
                 }
@@ -347,9 +384,9 @@ private struct WidgetProjectRow: View {
     let store: DevDockStore
     let project: Project
     let showOpenCount: Bool
-    let scale: CGFloat
     let onOpenProjectInApp: (Project) -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
 
     private var workspace: Workspace? {
@@ -368,12 +405,12 @@ private struct WidgetProjectRow: View {
             Button {
                 onOpenProjectInApp(project)
             } label: {
-                HStack(spacing: 8 * scale) {
-                    IconBadge(systemImage: project.icon, color: accentColor, size: 26 * scale)
+                HStack(spacing: 8) {
+                    IconBadge(systemImage: project.icon, color: accentColor, size: 26)
 
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(project.name)
-                            .font(.system(size: 12.5 * scale, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
 
@@ -383,12 +420,12 @@ private struct WidgetProjectRow: View {
                                     .fill(Color(hex: workspace.colorHex))
                                     .frame(width: 6, height: 6)
                                 Text(workspace.name)
-                                    .font(.system(size: 10.5 * scale))
+                                    .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             } else {
                                 Text(project.status.name)
-                                    .font(.system(size: 10.5 * scale))
+                                    .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -407,7 +444,7 @@ private struct WidgetProjectRow: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2.5)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
+                    .background(Color.primary.opacity(0.07), in: Capsule(style: .continuous))
                     .help("\(project.openCount) \(project.openCount == 1 ? "open" : "opens")")
             }
 
@@ -422,7 +459,14 @@ private struct WidgetProjectRow: View {
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 24, height: 24)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .devDockGlass(
+                            in: Capsule(style: .continuous),
+                            interactive: true,
+                            tint: Color.accentColor.opacity(0.74),
+                            fallbackFill: Color.accentColor,
+                            fallbackBorder: Color.white.opacity(0.18),
+                            borderWidth: 0.75
+                        )
                 }
                 .buttonStyle(.plain)
                 .help("Open in IDE")
@@ -451,11 +495,11 @@ private struct WidgetProjectRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(isHovered ? Color.primary.opacity(0.06) : Color(nsColor: .controlBackgroundColor))
+            RoundedRectangle(cornerRadius: DevDockMetrics.listRowCornerRadius, style: .continuous)
+                .fill(WidgetSurfaceColors.cardFill(for: colorScheme, isHovered: isHovered))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: DevDockMetrics.listRowCornerRadius, style: .continuous)
                 .strokeBorder(Color.primary.opacity(isHovered ? 0.14 : 0.08), lineWidth: 1)
         )
         .onHover { hovering in
@@ -467,9 +511,9 @@ private struct WidgetProjectRow: View {
 private struct WidgetPinnedNoteRow: View {
     let note: ProjectNote
     let project: Project
-    let scale: CGFloat
     let onInspectProject: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var copied = false
 
     private var previewText: String {
@@ -479,7 +523,7 @@ private struct WidgetPinnedNoteRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
+            Capsule(style: .continuous)
                 .fill(Color(hex: note.colorHex))
                 .frame(width: 3)
                 .padding(.vertical, 2)
@@ -488,18 +532,18 @@ private struct WidgetPinnedNoteRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(note.title)
-                            .font(.system(size: 12 * scale, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         Text("·")
                             .foregroundStyle(.secondary)
                         Text(project.name)
-                            .font(.system(size: 10.5 * scale, weight: .medium))
+                            .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     Text(previewText)
-                        .font(.system(size: 11 * scale))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -531,11 +575,11 @@ private struct WidgetPinnedNoteRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+            RoundedRectangle(cornerRadius: DevDockMetrics.listRowCornerRadius, style: .continuous)
+                .fill(WidgetSurfaceColors.cardFill(for: colorScheme))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: DevDockMetrics.listRowCornerRadius, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         )
     }
@@ -549,6 +593,7 @@ private struct WidgetInlineConfigView: View {
     @Binding var measuredHeight: CGFloat
     let onDone: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     private let limitOptions: [Int] = [3, 5, 8, 10]
 
     private var activeSections: [WidgetSectionKind] {
@@ -557,10 +602,6 @@ private struct WidgetInlineConfigView: View {
 
     private var activeLimit: Int {
         store.widgetConfig.maxProjectsInStatusBar
-    }
-
-    private var activeScale: Double {
-        DevDockCore.WidgetConfiguration.clampedScale(store.widgetConfig.statusBarWidgetScale)
     }
 
     private var activeSelectedIds: [String] {
@@ -594,12 +635,15 @@ private struct WidgetInlineConfigView: View {
                             Label(section.displayName, systemImage: section.systemImage)
                                 .font(.system(size: 12))
                         }
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(DevDockCheckboxStyle())
                     }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(
+                    WidgetSurfaceColors.cardFill(for: colorScheme),
+                    in: RoundedRectangle(cornerRadius: DevDockMetrics.listRowCornerRadius, style: .continuous)
+                )
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -657,67 +701,35 @@ private struct WidgetInlineConfigView: View {
                                 }
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                .devDockGlass(
+                                    in: Capsule(style: .continuous),
+                                    interactive: true,
+                                    tint: Color.accentColor.opacity(0.16),
+                                    fallbackFill: Color.accentColor.opacity(0.14),
+                                    fallbackBorder: Color.accentColor.opacity(0.24),
+                                    borderWidth: 0.75
+                                )
                             }
                         }
                     }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(
+                    WidgetSurfaceColors.cardFill(for: colorScheme),
+                    in: RoundedRectangle(cornerRadius: DevDockMetrics.listRowCornerRadius, style: .continuous)
+                )
 
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Widget Size")
-                            .font(.system(size: 12, weight: .medium))
-                        Spacer()
-                        HStack(spacing: 6) {
-                            Button {
-                                updateConfig { config in
-                                    config.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(config.statusBarWidgetScale - 0.05)
-                                }
-                            } label: {
-                                Image(systemName: "minus")
-                            }
-                            .buttonStyle(DevDockIconButtonStyle(size: 22))
-                            .disabled(activeScale <= 0.851)
-
-                            Button {
-                                updateConfig { config in
-                                    config.statusBarWidgetScale = 1.0
-                                }
-                            } label: {
-                                Text("\(Int((activeScale * 100).rounded()))%")
-                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                    .monospacedDigit()
-                                    .frame(minWidth: 38)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Reset to 100%")
-
-                            Button {
-                                updateConfig { config in
-                                    config.statusBarWidgetScale = DevDockCore.WidgetConfiguration.clampedScale(config.statusBarWidgetScale + 0.05)
-                                }
-                            } label: {
-                                Image(systemName: "plus")
-                            }
-                            .buttonStyle(DevDockIconButtonStyle(size: 22))
-                            .disabled(activeScale >= 1.349)
-                        }
-                    }
-
                     HStack {
                         Text("Max Projects")
                             .font(.system(size: 12, weight: .medium))
                         Spacer()
-                        Picker("Max Projects", selection: limitBinding) {
-                            ForEach(limitOptions, id: \.self) { count in
-                                Text("\(count)").tag(count)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                        DevDockSegmentedPicker(
+                            options: limitOptions,
+                            selection: limitBinding,
+                            label: { "\($0)" }
+                        )
                         .frame(width: 150)
                     }
 
@@ -736,15 +748,22 @@ private struct WidgetInlineConfigView: View {
                     }
                 }
                 .padding(10)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(
+                    WidgetSurfaceColors.cardFill(for: colorScheme),
+                    in: RoundedRectangle(cornerRadius: DevDockMetrics.listRowCornerRadius, style: .continuous)
+                )
 
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Show Open Counts", isOn: showOpenCountsBinding)
+                        .toggleStyle(DevDockCheckboxStyle())
                         .font(.system(size: 12))
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(
+                    WidgetSurfaceColors.cardFill(for: colorScheme),
+                    in: RoundedRectangle(cornerRadius: DevDockMetrics.listRowCornerRadius, style: .continuous)
+                )
             }
             .padding(12)
             .background(

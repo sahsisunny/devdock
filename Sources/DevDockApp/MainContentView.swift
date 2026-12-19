@@ -8,8 +8,6 @@ enum SidebarDestination: Hashable {
     case connectedAccounts
     case settings
     case about
-    case privacy
-    case legal
 }
 
 enum WorkspaceSheetMode: Identifiable {
@@ -48,6 +46,26 @@ struct MainContentView: View {
             return id
         }
         return nil
+    }
+
+    private var detailNavigationTitle: String {
+        if let selectedProject {
+            return selectedProject.name
+        }
+        switch selection ?? .allProjects {
+        case .allProjects:
+            return "All Projects"
+        case .workspace(let id):
+            return store.workspaces.first(where: { $0.id == id })?.name ?? "Profile"
+        case .categories:
+            return "Profiles & Tags"
+        case .connectedAccounts:
+            return "Connected Accounts"
+        case .settings:
+            return "Settings"
+        case .about:
+            return "About DevDock"
+        }
     }
 
     var body: some View {
@@ -183,15 +201,14 @@ struct MainContentView: View {
             .buttonStyle(.plain)
             .help("Dismiss")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(
-                    banner.isError ? Color.red.opacity(0.28) : Color.primary.opacity(0.12),
-                    lineWidth: 1
-                )
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .devDockGlass(
+            in: RoundedRectangle(cornerRadius: DevDockMetrics.cardCornerRadius, style: .continuous),
+            interactive: false,
+            tint: banner.isError ? Color.red.opacity(0.14) : nil,
+            fallbackFill: .regularMaterial,
+            fallbackBorder: banner.isError ? Color.red.opacity(0.28) : Color.primary.opacity(0.12)
         )
         .shadow(color: Color.black.opacity(0.16), radius: 14, x: 0, y: 6)
         .onHover { hovering in
@@ -226,6 +243,7 @@ struct MainContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
                 .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
+                .navigationTitle(detailNavigationTitle)
         }
     }
 
@@ -304,7 +322,7 @@ struct MainContentView: View {
             }
             .collapsible(false)
 
-            Section("About & Legal") {
+            Section("About") {
                 if let update = store.availableUpdate {
                     Button {
                         store.showUpdateSheet = true
@@ -324,10 +342,6 @@ struct MainContentView: View {
                 }
                 Label("About", systemImage: "info.circle.fill")
                     .tag(SidebarDestination.about)
-                Label("Privacy Policy", systemImage: "checkmark.shield.fill")
-                    .tag(SidebarDestination.privacy)
-                Label("Terms & Licenses", systemImage: "doc.text.fill")
-                    .tag(SidebarDestination.legal)
             }
             .collapsible(false)
         }
@@ -377,10 +391,6 @@ struct MainContentView: View {
                 AppSettingsView(store: store, appearanceMode: $appearanceMode)
             case .about:
                 AboutDevDockView(store: store)
-            case .privacy:
-                PrivacyAndComplianceView()
-            case .legal:
-                LegalAndLicensesView()
             }
         }
     }
