@@ -143,6 +143,27 @@ struct MCPConfigMergerTests {
         }
     }
 
+    @Test("configJSON(for:) produces valid client-specific snippet for every client")
+    func testClientSpecificConfigJSON() throws {
+        for spec in MCPClientSpec.all where spec.supportsDirectConnect {
+            let snippet = MCPConfigMerger.configJSON(for: spec, commandPath: stablePath)
+            let data = try #require(snippet.data(using: .utf8))
+            let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let servers = try #require(root[spec.rootKey] as? [String: Any])
+            let entry = try #require(servers["devdock"] as? [String: Any])
+            #expect(entry["command"] as? String == stablePath)
+            if spec.id == .vsCode {
+                #expect(spec.rootKey == "servers")
+                #expect(root["mcpServers"] == nil)
+                #expect(entry["type"] as? String == "stdio")
+            } else {
+                #expect(spec.rootKey == "mcpServers")
+                #expect(root["servers"] == nil)
+                #expect(entry["type"] == nil)
+            }
+        }
+    }
+
     @Test("Claude Code is copy-only and builds valid CLI command")
     func testClaudeCodeCopyOnly() throws {
         let spec = MCPClientSpec.spec(for: .claudeCode)

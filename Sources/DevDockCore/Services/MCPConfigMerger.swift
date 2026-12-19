@@ -167,6 +167,17 @@ public enum MCPConfigMerger {
         return serializeJSON(object) ?? ""
     }
 
+    /// Produces a client-specific JSON snippet matching that client's root key and entry shape
+    /// (e.g. VS Code uses `"servers"` with `"type": "stdio"`).
+    public static func configJSON(for spec: MCPClientSpec, commandPath: String) -> String {
+        let object: [String: Any] = [
+            spec.rootKey: [
+                serverKey: spec.entryDictionary(commandPath: commandPath)
+            ]
+        ]
+        return serializeJSON(object) ?? ""
+    }
+
     public static func connectionState(
         for client: MCPClientSpec,
         commandPath: String,

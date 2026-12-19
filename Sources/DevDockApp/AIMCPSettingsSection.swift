@@ -264,10 +264,11 @@ struct AIMCPSettingsSection: View {
                         .buttonStyle(DevDockPrimaryButtonStyle(compact: true))
                         .disabled(!canWriteConfigs)
                     case .invalidJSON:
-                        Button("Copy config") {
-                            copyToClipboard(MCPConfigMerger.genericConfigJSON(commandPath: stablePath), tag: spec.id.rawValue)
+                        Button(copiedTag == spec.id.rawValue ? "Copied config" : "Copy config") {
+                            copyToClipboard(MCPConfigMerger.configJSON(for: spec, commandPath: stablePath), tag: spec.id.rawValue)
                         }
                         .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
+                        .disabled(!symlinkStatus.locationStatus.isStable)
                     case .copyOnly:
                         EmptyView()
                     }
