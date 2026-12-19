@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowDownCircle,
   ArrowLeft,
+  ArrowUpRight,
   Box,
   Briefcase,
   Building2,
@@ -25,6 +26,8 @@ import {
   GitBranch,
   Globe,
   GraduationCap,
+  Grid2x2,
+  Grid3x3,
   Hammer,
   HardDrive,
   Inbox,
@@ -35,6 +38,7 @@ import {
   LayoutGrid,
   Lightbulb,
   Link2,
+  List,
   Map as MapIcon,
   MoreHorizontal,
   Paintbrush,
@@ -73,6 +77,7 @@ import type {
   LocalGitUser,
   ParsedCodeWorkspace,
   Project,
+  ProjectCardStyle,
   ProjectCategory,
   ProjectLink,
   ProjectNote,
@@ -91,9 +96,7 @@ type NavDestination =
   | { kind: "categories" }
   | { kind: "accounts" }
   | { kind: "settings" }
-  | { kind: "about" }
-  | { kind: "privacy" }
-  | { kind: "legal" };
+  | { kind: "about" };
 
 function CategoryIcon({ icon, size = 16, color }: { icon: string; size?: number; color?: string }) {
   switch (icon) {
@@ -343,11 +346,7 @@ export default function App() {
     ? "Connected Accounts"
     : nav.kind === "settings"
     ? "Settings"
-    : nav.kind === "about"
-    ? "About DevDock"
-    : nav.kind === "privacy"
-    ? "Privacy Policy"
-    : "Terms & Licenses";
+    : "About DevDock";
 
   const handleLaunch = async (project: Project) => {
     const res = await window.devdock.launchProject(project.directory, project.ideId);
@@ -418,6 +417,262 @@ export default function App() {
       updateState.phase !== "up-to-date" &&
       data.skippedUpdateVersion !== updateState.release.version
   );
+
+  const groupByCategory = data.projectsGroupByCategory ?? false;
+  const cardStyle: ProjectCardStyle = data.projectsCardStyle ?? "Default";
+  const shouldGroupProjects = groupByCategory && selectedCategoryId === "all";
+  const collectionClassName =
+    cardStyle === "List"
+      ? "projects-list"
+      : cardStyle === "Compact"
+      ? "projects-grid-compact"
+      : "projects-grid";
+
+  const renderProjectCard = (project: Project, category: ProjectCategory) => {
+    const ws = data.workspaces.find((w) => w.id === project.workspaceId);
+    const st = data.statuses.find((s) => s.id === project.statusId);
+    const ide = data.ides.find((i) => i.id === project.ideId);
+    const accent = ws?.colorHex || "#0a84ff";
+    const statusColor = st?.colorHex || "#10B981";
+    const landingUrl = resolveProjectLandingPageUrl(project);
+    const openedLabel =
+      (project.openCount ?? 0) > 0
+        ? `${project.openCount}× • ${project.lastOpenedAt ? relativeTime(project.lastOpenedAt) : "opened"}`
+        : project.lastOpenedAt
+        ? `Opened ${relativeTime(project.lastOpenedAt)}`
+        : "Never opened";
+
+    const actionButtons = (
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+        <button
+          className="btn btn-compact"
+          disabled={!landingUrl}
+          style={{ opacity: landingUrl ? 1 : 0.4 }}
+          onClick={() => {
+            if (landingUrl) void window.devdock.openExternal(landingUrl);
+          }}
+          title={landingUrl ? `Open Landing Page (${landingUrl})` : "No Landing Page URL set — configure in Project Settings"}
+        >
+          <Globe size={13} color={landingUrl ? "#0ea5e9" : "currentColor"} />
+        </button>
+        <button
+          className="btn btn-compact"
+          onClick={() => void handleToggleFavorite(project)}
+          title="Favorite"
+        >
+          <Star
+            size={13}
+            fill={project.isFavorite ? "#eab308" : "none"}
+            color={project.isFavorite ? "#eab308" : "currentColor"}
+          />
+        </button>
+        <button
+          className="btn btn-compact"
+          onClick={() => setSelectedProjectId(project.id)}
+          title="Project Details"
+        >
+          <MoreHorizontal size={13} />
+        </button>
+        <button
+          className="btn btn-primary btn-pill"
+          onClick={() => void handleLaunch(project)}
+        >
+          Open
+        </button>
+      </div>
+    );
+
+    if (cardStyle === "List") {
+      return (
+        <div
+          key={project.id}
+          className="project-card list"
+          style={{
+            backgroundImage: `radial-gradient(circle at 4% 50%, ${accent}1a, transparent 42%)`
+          }}
+          onClick={() => setSelectedProjectId(project.id)}
+        >
+          <div
+            className="icon-badge"
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 9,
+              background: `${accent}22`,
+              color: accent
+            }}
+          >
+            <CategoryIcon icon={project.icon || category.icon} size={17} color={accent} />
+          </div>
+          <div style={{ flex: 1, minWidth: 160 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {project.name}
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {ws?.name || "Profile"} • {category.name} • {ide?.name || "Default IDE"}
+            </div>
+          </div>
+          <div
+            className="status-pill"
+            style={{
+              background: `${statusColor}20`,
+              color: statusColor,
+              flexShrink: 0
+            }}
+          >
+            <span style={{ width: 5.5, height: 5.5, borderRadius: 999, background: statusColor }} />
+            <span>{st?.name || "Active"}</span>
+          </div>
+          <span style={{ fontSize: 11, color: "var(--text-secondary)", minWidth: 96, textAlign: "right", flexShrink: 0 }}>
+            {openedLabel}
+          </span>
+          {actionButtons}
+        </div>
+      );
+    }
+
+    if (cardStyle === "Compact") {
+      return (
+        <div
+          key={project.id}
+          className="project-card compact"
+          style={{
+            backgroundImage: `radial-gradient(circle at 14% 16%, ${accent}22, transparent 58%)`
+          }}
+          onClick={() => setSelectedProjectId(project.id)}
+        >
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 10 }}>
+            <div
+              className="icon-badge"
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 10,
+                background: `${accent}22`,
+                color: accent
+              }}
+            >
+              <CategoryIcon icon={project.icon || category.icon} size={19} color={accent} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 14.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {project.name}
+              </div>
+              <div style={{ fontSize: 11.5, color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {ws?.name || "Profile"} • {category.name}
+              </div>
+            </div>
+            <div
+              className="status-pill"
+              style={{
+                background: `${statusColor}20`,
+                color: statusColor,
+                flexShrink: 0
+              }}
+            >
+              <span style={{ width: 5.5, height: 5.5, borderRadius: 999, background: statusColor }} />
+              <span>{st?.name || "Active"}</span>
+            </div>
+          </div>
+
+          <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginBottom: 10 }}>
+            {ide?.name || "Default IDE"}
+          </div>
+
+          <div
+            className="row-between"
+            style={{
+              paddingTop: 9,
+              borderTop: "1px solid var(--border-color)"
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>
+              {openedLabel}
+            </span>
+            {actionButtons}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        key={project.id}
+        className="project-card"
+        style={{
+          backgroundImage: `radial-gradient(circle at 14% 16%, ${accent}22, transparent 58%)`
+        }}
+        onClick={() => setSelectedProjectId(project.id)}
+      >
+        <div className="row-between" style={{ marginBottom: 14 }}>
+          <div
+            className="icon-badge"
+            style={{
+              width: 52,
+              height: 52,
+              background: `${accent}22`,
+              color: accent
+            }}
+          >
+            <CategoryIcon icon={project.icon || category.icon} size={24} color={accent} />
+          </div>
+          <div
+            className="status-pill"
+            style={{
+              background: `${statusColor}20`,
+              color: statusColor
+            }}
+          >
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 999,
+                background: statusColor
+              }}
+            />
+            <span>{st?.name || "Active"}</span>
+          </div>
+        </div>
+
+        <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 3 }}>
+          {project.name}
+        </div>
+        <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 10 }}>
+          {ws?.name || "Profile"} • {category.name}
+        </div>
+        <div
+          style={{
+            fontSize: 12.5,
+            color: "var(--text-secondary)",
+            marginBottom: 12,
+            minHeight: 34,
+            lineHeight: 1.4
+          }}
+        >
+          {project.description || project.directory}
+        </div>
+        <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 14 }}>
+          {ide?.name || "Default IDE"}
+        </div>
+
+        <div
+          className="row-between"
+          style={{
+            paddingTop: 10,
+            borderTop: "1px solid var(--border-color)"
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <span style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+            {openedLabel}
+          </span>
+          {actionButtons}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="app-shell">
@@ -495,7 +750,7 @@ export default function App() {
           <span>Settings</span>
         </button>
 
-        <div className="sidebar-section-label">About & Legal</div>
+        <div className="sidebar-section-label">About</div>
         {hasVisibleUpdate && updateState.release && (
           <button
             className="sidebar-item"
@@ -515,26 +770,6 @@ export default function App() {
         >
           <Info size={16} />
           <span>About</span>
-        </button>
-        <button
-          className={`sidebar-item ${!selectedProject && nav.kind === "privacy" ? "active" : ""}`}
-          onClick={() => {
-            setSelectedProjectId(null);
-            setNav({ kind: "privacy" });
-          }}
-        >
-          <ShieldCheck size={16} />
-          <span>Privacy Policy</span>
-        </button>
-        <button
-          className={`sidebar-item ${!selectedProject && nav.kind === "legal" ? "active" : ""}`}
-          onClick={() => {
-            setSelectedProjectId(null);
-            setNav({ kind: "legal" });
-          }}
-        >
-          <FileText size={16} />
-          <span>Terms & Licenses</span>
         </button>
       </aside>
 
@@ -603,13 +838,48 @@ export default function App() {
                 </div>
               </div>
 
-              <div style={{ maxWidth: 460 }}>
-                <input
-                  className="input"
-                  placeholder="Search projects, descriptions, or tags..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+              <div className="projects-toolbar">
+                <div style={{ flex: "1 1 260px", maxWidth: 460 }}>
+                  <input
+                    className="input"
+                    placeholder="Search projects, descriptions, or tags..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <div className="projects-toolbar-controls">
+                  <button
+                    type="button"
+                    className={`btn btn-compact ${groupByCategory ? "btn-toggle-active" : ""}`}
+                    aria-pressed={groupByCategory}
+                    onClick={() => void persist({ ...data, projectsGroupByCategory: !groupByCategory })}
+                    title="Group projects by category when viewing All Types"
+                  >
+                    <Layers size={13} />
+                    <span>Group by Category</span>
+                  </button>
+                  <div className="segmented segmented-compact" role="group" aria-label="Card Style">
+                    {(
+                      [
+                        { id: "Default" as ProjectCardStyle, label: "Default", icon: Grid2x2, title: "Default cards with description" },
+                        { id: "Compact" as ProjectCardStyle, label: "Compact", icon: Grid3x3, title: "Compact cards without description" },
+                        { id: "List" as ProjectCardStyle, label: "List", icon: List, title: "Compact list rows" }
+                      ]
+                    ).map(({ id, label, icon: Icon, title }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`segmented-item ${cardStyle === id ? "active" : ""}`}
+                        aria-pressed={cardStyle === id}
+                        title={title}
+                        onClick={() => void persist({ ...data, projectsCardStyle: id })}
+                      >
+                        <Icon size={13} />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="filter-chips">
@@ -642,7 +912,7 @@ export default function App() {
                     <Plus size={14} /> Add Project
                   </button>
                 </div>
-              ) : (
+              ) : shouldGroupProjects ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 22, marginTop: 20 }}>
                   {groupedByCategory.map(({ category, projects }) => (
                     <div key={category.id}>
@@ -663,138 +933,22 @@ export default function App() {
                         </span>
                       </div>
 
-                      <div className="projects-grid">
-                        {projects.map((project) => {
-                          const ws = data.workspaces.find((w) => w.id === project.workspaceId);
-                          const st = data.statuses.find((s) => s.id === project.statusId);
-                          const ide = data.ides.find((i) => i.id === project.ideId);
-                          const accent = ws?.colorHex || "#0a84ff";
-                          const statusColor = st?.colorHex || "#10B981";
-                          return (
-                            <div
-                              key={project.id}
-                              className="project-card"
-                              style={{
-                                backgroundImage: `radial-gradient(circle at 14% 16%, ${accent}22, transparent 58%)`
-                              }}
-                              onClick={() => setSelectedProjectId(project.id)}
-                            >
-                              <div className="row-between" style={{ marginBottom: 14 }}>
-                                <div
-                                  className="icon-badge"
-                                  style={{
-                                    width: 52,
-                                    height: 52,
-                                    background: `${accent}22`,
-                                    color: accent
-                                  }}
-                                >
-                                  <CategoryIcon icon={project.icon || category.icon} size={24} color={accent} />
-                                </div>
-                                <div
-                                  className="status-pill"
-                                  style={{
-                                    background: `${statusColor}20`,
-                                    color: statusColor
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      width: 6,
-                                      height: 6,
-                                      borderRadius: 999,
-                                      background: statusColor
-                                    }}
-                                  />
-                                  <span>{st?.name || "Active"}</span>
-                                </div>
-                              </div>
-
-                              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 3 }}>
-                                {project.name}
-                              </div>
-                              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 10 }}>
-                                {ws?.name || "Profile"} • {category.name}
-                              </div>
-                              <div
-                                style={{
-                                  fontSize: 12.5,
-                                  color: "var(--text-secondary)",
-                                  marginBottom: 12,
-                                  minHeight: 34,
-                                  lineHeight: 1.4
-                                }}
-                              >
-                                {project.description || project.directory}
-                              </div>
-                              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 14 }}>
-                                {ide?.name || "Default IDE"}
-                              </div>
-
-                              <div
-                                className="row-between"
-                                style={{
-                                  paddingTop: 10,
-                                  borderTop: "1px solid var(--border-color)"
-                                }}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <span style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                                  {(project.openCount ?? 0) > 0
-                                    ? `${project.openCount}× • ${project.lastOpenedAt ? relativeTime(project.lastOpenedAt) : "opened"}`
-                                    : project.lastOpenedAt
-                                    ? `Opened ${relativeTime(project.lastOpenedAt)}`
-                                    : "Never opened"}
-                                </span>
-                                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                  {(() => {
-                                    const landingUrl = resolveProjectLandingPageUrl(project);
-                                    return (
-                                      <button
-                                        className="btn btn-compact"
-                                        disabled={!landingUrl}
-                                        style={{ opacity: landingUrl ? 1 : 0.4 }}
-                                        onClick={() => {
-                                          if (landingUrl) void window.devdock.openExternal(landingUrl);
-                                        }}
-                                        title={landingUrl ? `Open Landing Page (${landingUrl})` : "No Landing Page URL set — configure in Project Settings"}
-                                      >
-                                        <Globe size={13} color={landingUrl ? "#0ea5e9" : "currentColor"} />
-                                      </button>
-                                    );
-                                  })()}
-                                  <button
-                                    className="btn btn-compact"
-                                    onClick={() => void handleToggleFavorite(project)}
-                                    title="Favorite"
-                                  >
-                                    <Star
-                                      size={13}
-                                      fill={project.isFavorite ? "#eab308" : "none"}
-                                      color={project.isFavorite ? "#eab308" : "currentColor"}
-                                    />
-                                  </button>
-                                  <button
-                                    className="btn btn-compact"
-                                    onClick={() => setSelectedProjectId(project.id)}
-                                    title="Project Details"
-                                  >
-                                    <MoreHorizontal size={13} />
-                                  </button>
-                                  <button
-                                    className="btn btn-primary btn-pill"
-                                    onClick={() => void handleLaunch(project)}
-                                  >
-                                    Open
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
+                      <div className={collectionClassName}>
+                        {projects.map((project) => renderProjectCard(project, category))}
                       </div>
                     </div>
                   ))}
+                </div>
+              ) : (
+                <div className={collectionClassName} style={{ marginTop: 18 }}>
+                  {filteredProjects.map((project) => {
+                    const cat = data.categories.find((c) => c.id === project.categoryId) || {
+                      id: "uncategorized",
+                      name: "Other",
+                      icon: "folder"
+                    };
+                    return renderProjectCard(project, cat);
+                  })}
                 </div>
               )}
             </div>
@@ -907,57 +1061,28 @@ export default function App() {
                   Report Issue
                 </button>
               </div>
-              <p style={{ marginTop: 16, fontSize: 11.5, color: "var(--text-secondary)" }}>
+              <div className="about-legal-links">
+                <button
+                  type="button"
+                  className="about-legal-link"
+                  onClick={() => void window.devdock.openExternal("https://devdock.sunnysahsi.com/privacy")}
+                >
+                  <span>Privacy Policy</span>
+                  <ArrowUpRight size={11} />
+                </button>
+                <span style={{ color: "var(--text-secondary)", opacity: 0.5, fontSize: 12 }}>•</span>
+                <button
+                  type="button"
+                  className="about-legal-link"
+                  onClick={() => void window.devdock.openExternal("https://devdock.sunnysahsi.com/terms")}
+                >
+                  <span>Terms & Licenses</span>
+                  <ArrowUpRight size={11} />
+                </button>
+              </div>
+              <p style={{ marginTop: 12, fontSize: 11.5, color: "var(--text-secondary)" }}>
                 {appCopy.app.copyright}
               </p>
-            </div>
-          )}
-
-          {!selectedProject && nav.kind === "privacy" && (
-            <div className="doc-container">
-              <h1 style={{ margin: "0 0 4px", fontSize: 26 }}>{appCopy.privacy.title}</h1>
-              <p style={{ margin: "0 0 18px", fontSize: 12.5, color: "var(--text-secondary)" }}>
-                {appCopy.privacy.subtitle.replace(" for macOS", "")}
-              </p>
-              <div className="card">
-                {appCopy.privacy.sections
-                  .filter((section) => !section.title.toLowerCase().includes("intelligence"))
-                  .map((section, idx) => (
-                    <React.Fragment key={section.title}>
-                      {idx > 0 && <div className="divider" />}
-                      <h4 style={{ margin: "0 0 6px" }}>
-                        {idx + 1}. {section.title.replace(/^\d+\.\s*/, "")}
-                      </h4>
-                      <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                        {section.body}
-                      </p>
-                    </React.Fragment>
-                  ))}
-              </div>
-            </div>
-          )}
-
-          {!selectedProject && nav.kind === "legal" && (
-            <div className="doc-container">
-              <h1 style={{ margin: "0 0 4px", fontSize: 26 }}>{appCopy.legal.title}</h1>
-              <p style={{ margin: "0 0 18px", fontSize: 12.5, color: "var(--text-secondary)" }}>
-                {appCopy.legal.subtitle}
-              </p>
-              <div className="card">
-                {appCopy.legal.sections
-                  .filter((section) => !section.title.toLowerCase().includes("apple"))
-                  .map((section, idx) => (
-                    <React.Fragment key={section.title}>
-                      {idx > 0 && <div className="divider" />}
-                      <h4 style={{ margin: "0 0 6px" }}>
-                        {idx + 1}. {section.title.replace(/^\d+\.\s*/, "")}
-                      </h4>
-                      <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                        {section.body}
-                      </p>
-                    </React.Fragment>
-                  ))}
-              </div>
             </div>
           )}
         </div>

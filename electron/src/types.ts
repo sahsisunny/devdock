@@ -1,5 +1,7 @@
 export type AppearanceMode = "system" | "light" | "dark";
 
+export type ProjectCardStyle = "Default" | "Compact" | "List";
+
 export type WidgetSectionKind = "most_opened" | "favorites" | "recent" | "pinned_notes";
 
 export interface WidgetConfiguration {
@@ -172,6 +174,8 @@ export interface DevDockData {
   appearanceMode: AppearanceMode;
   projectsRootDirectory: string;
   organizeByWorkspace: boolean;
+  projectsGroupByCategory?: boolean;
+  projectsCardStyle?: ProjectCardStyle;
   widgetConfig?: WidgetConfiguration;
   autoCheckUpdates?: boolean;
   skippedUpdateVersion?: string;

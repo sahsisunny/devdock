@@ -11,12 +11,14 @@ import type {
   GitStatusSummary,
   IDEConfiguration,
   Project,
+  ProjectCardStyle,
   ProjectCategory,
   ProjectNote,
   ProjectStatusItem,
   SuggestedDeploymentItem,
   UpdateStatusState,
-  WidgetConfiguration
+  WidgetConfiguration,
+  WidgetSectionKind
 } from "../src/types";
 import {
   checkForUpdates,
@@ -256,6 +258,25 @@ const DEFAULT_WIDGET_CONFIG: WidgetConfiguration = {
   statusBarSelectedProjectIds: []
 };
 
+const WIDGET_SECTION_ORDER: WidgetSectionKind[] = ["most_opened", "favorites", "recent", "pinned_notes"];
+
+function normalizeSelectedProjectIds(ids?: string[]): string[] {
+  if (!Array.isArray(ids)) return [];
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const id of ids) {
+    if (typeof id === "string" && !seen.has(id)) {
+      seen.add(id);
+      unique.push(id);
+    }
+  }
+  return unique;
+}
+
+function normalizeProjectsCardStyle(value?: unknown): ProjectCardStyle {
+  return value === "Compact" || value === "List" || value === "Default" ? value : "Default";
+}
+
 function normalizeWidgetConfig(cfg?: Partial<WidgetConfiguration>): WidgetConfiguration {
   return {
     showStatusBarWidget: cfg?.showStatusBarWidget ?? DEFAULT_WIDGET_CONFIG.showStatusBarWidget,
@@ -265,7 +286,7 @@ function normalizeWidgetConfig(cfg?: Partial<WidgetConfiguration>): WidgetConfig
       : DEFAULT_WIDGET_CONFIG.statusBarSections,
     statusBarWorkspaceFilterId: cfg?.statusBarWorkspaceFilterId ?? null,
     statusBarShowOpenCounts: cfg?.statusBarShowOpenCounts ?? DEFAULT_WIDGET_CONFIG.statusBarShowOpenCounts,
-    statusBarSelectedProjectIds: cfg?.statusBarSelectedProjectIds ?? []
+    statusBarSelectedProjectIds: normalizeSelectedProjectIds(cfg?.statusBarSelectedProjectIds)
   };
 }
 
@@ -281,6 +302,8 @@ function defaultData(): DevDockData {
     appearanceMode: "system",
     projectsRootDirectory: "",
     organizeByWorkspace: true,
+    projectsGroupByCategory: false,
+    projectsCardStyle: "Default",
     widgetConfig: { ...DEFAULT_WIDGET_CONFIG },
     autoCheckUpdates: true,
     workspaces: profiles.map((p) => ({
@@ -339,6 +362,9 @@ function loadStore(): DevDockData {
       appearanceMode: parsed.appearanceMode || "system",
       projectsRootDirectory: parsed.projectsRootDirectory || "",
       organizeByWorkspace: parsed.organizeByWorkspace ?? true,
+      projectsGroupByCategory:
+        typeof parsed.projectsGroupByCategory === "boolean" ? parsed.projectsGroupByCategory : false,
+      projectsCardStyle: normalizeProjectsCardStyle(parsed.projectsCardStyle),
       widgetConfig: normalizeWidgetConfig(parsed.widgetConfig),
       autoCheckUpdates: parsed.autoCheckUpdates ?? true,
       skippedUpdateVersion: parsed.skippedUpdateVersion,
@@ -564,9 +590,16 @@ function syncTrayMenu(data: DevDockData): void {
     }
   ];
 
-  const selectedList = cfg.statusBarSelectedProjectIds
-    .map((id) => data.projects.find((p) => p.id === id))
-    .filter((p): p is Project => Boolean(p));
+  const seenProjectIds = new Set<string>();
+  const selectedList: Project[] = [];
+  for (const id of cfg.statusBarSelectedProjectIds) {
+    if (seenProjectIds.has(id)) continue;
+    const project = data.projects.find((p) => p.id === id);
+    if (project) {
+      seenProjectIds.add(project.id);
+      selectedList.push(project);
+    }
+  }
 
   if (selectedList.length > 0) {
     menuTemplate.push({ type: "separator" }, { label: "Selected Projects", enabled: false });
@@ -575,9 +608,13 @@ function syncTrayMenu(data: DevDockData): void {
     }
   }
 
-  for (const section of cfg.statusBarSections) {
+  const sectionSet = new Set(cfg.statusBarSections);
+  const orderedSections = WIDGET_SECTION_ORDER.filter((section) => sectionSet.has(section));
+
+  for (const section of orderedSections) {
     if (section === "most_opened") {
-      const items = [...activeProjects]
+      const items = activeProjects
+        .filter((p) => !seenProjectIds.has(p.id))
         .sort((a, b) => {
           const diff = (b.openCount ?? 0) - (a.openCount ?? 0);
           if (diff !== 0) return diff;
@@ -585,6 +622,7 @@ function syncTrayMenu(data: DevDockData): void {
         })
         .slice(0, limit);
       if (items.length > 0) {
+        for (const p of items) seenProjectIds.add(p.id);
         menuTemplate.push({ type: "separator" }, { label: "Most Opened", enabled: false });
         for (const p of items) {
           menuTemplate.push(projectMenuItem(p));
@@ -592,20 +630,23 @@ function syncTrayMenu(data: DevDockData): void {
       }
     } else if (section === "favorites") {
       const items = activeProjects
-        .filter((p) => p.isFavorite)
+        .filter((p) => p.isFavorite && !seenProjectIds.has(p.id))
         .sort((a, b) => (b.lastOpenedAt || b.updatedAt).localeCompare(a.lastOpenedAt || a.updatedAt))
         .slice(0, limit);
       if (items.length > 0) {
+        for (const p of items) seenProjectIds.add(p.id);
         menuTemplate.push({ type: "separator" }, { label: "Favorites", enabled: false });
         for (const p of items) {
           menuTemplate.push(projectMenuItem(p));
         }
       }
     } else if (section === "recent") {
-      const items = [...activeProjects]
+      const items = activeProjects
+        .filter((p) => !seenProjectIds.has(p.id))
         .sort((a, b) => (b.lastOpenedAt || b.updatedAt).localeCompare(a.lastOpenedAt || a.updatedAt))
         .slice(0, limit);
       if (items.length > 0) {
+        for (const p of items) seenProjectIds.add(p.id);
         menuTemplate.push({ type: "separator" }, { label: "Recently Opened", enabled: false });
         for (const p of items) {
           menuTemplate.push(projectMenuItem(p));
