@@ -79,8 +79,27 @@ public final class ReadOnlyDatabaseReader: @unchecked Sendable {
             throw ReadKitError.databaseNotFound(databasePath)
         }
 
+        do {
+            try openAndConfigure(flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX)
+        } catch let error as ReadKitError {
+            // A WAL-mode SQLite DB whose last writer exited cleanly has no -shm/-wal sidecar files.
+            // Opening strictly SQLITE_OPEN_READONLY fails with SQLITE_CANTOPEN because SQLite cannot
+            // create the -shm shared-memory index. Fall back to READWRITE (without CREATE) and
+            // immediately enforce PRAGMA query_only = ON so all SQL writes remain rejected.
+            if case .queryFailed(let msg) = error,
+               msg.localizedCaseInsensitiveContains("unable to open database file") {
+                try openAndConfigure(flags: SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX)
+            } else if case .openFailed(let msg) = error,
+                      msg.localizedCaseInsensitiveContains("unable to open database file") {
+                try openAndConfigure(flags: SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX)
+            } else {
+                throw error
+            }
+        }
+    }
+
+    private func openAndConfigure(flags: Int32) throws {
         var handle: OpaquePointer?
-        let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX
         let openStatus = sqlite3_open_v2(databasePath, &handle, flags, nil)
         guard openStatus == SQLITE_OK, let opened = handle else {
             let message = handle.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "Unknown SQLite error"

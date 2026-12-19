@@ -252,6 +252,23 @@ struct ReadOnlyDatabaseReaderTests {
         }
     }
 
+    @Test("Opens WAL database cleanly even after writer closes and removes -shm/-wal sidecars")
+    func testWALOpenAfterWriterClosed() throws {
+        let fixture = try FixtureDB()
+        // Close the writer handle so SQLite checkpoints and deletes -shm/-wal sidecar files.
+        if let h = fixture.handle {
+            sqlite3_close(h)
+            fixture.handle = nil
+        }
+        try? FileManager.default.removeItem(atPath: fixture.path + "-shm")
+        try? FileManager.default.removeItem(atPath: fixture.path + "-wal")
+        #expect(!FileManager.default.fileExists(atPath: fixture.path + "-shm"))
+
+        let reader = try ReadOnlyDatabaseReader(databasePath: fixture.path)
+        let profiles = try reader.listProfiles()
+        #expect(profiles.profiles.count == 2)
+    }
+
     @Test("Returns databaseLocked when writer holds an exclusive lock past busy_timeout")
     func testLockedDatabase() throws {
         let fixture = try FixtureDB()
