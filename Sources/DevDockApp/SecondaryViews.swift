@@ -1086,6 +1086,9 @@ struct AppSettingsView: View {
                     }
                 }
 
+                // AI Apps (MCP) — read-only local integration
+                AIMCPSettingsSection(store: store)
+
                 // Configured IDEs
                 SurfaceCard(padding: 16) {
                     VStack(alignment: .leading, spacing: 14) {

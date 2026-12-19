@@ -89,6 +89,8 @@ struct DevDockApp: App {
                let mode = AppearanceMode(rawValue: savedMode) {
                 _appearanceMode = State(initialValue: mode)
             }
+            // Refresh the stable MCP helper symlink on launch (no-op if app is in /Volumes or AppTranslocation).
+            _ = MCPHelperManager.refreshStableSymlink()
         } catch {
             _initError = State(initialValue: error.localizedDescription)
         }
