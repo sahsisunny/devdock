@@ -17,4 +17,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build & Run Swift Tests
-        run: swift test
+        run: |
+          swift build
+          swift test
+          chmod +x scripts/verify-mcp-stdio.sh
+          ./scripts/verify-mcp-stdio.sh "$(swift build --show-bin-path)/devdock-mcp"

@@ -87,11 +87,19 @@ jobs:
         run: |
           set -euo pipefail
           APP=dist/DevDock.app
+          HELPER="$APP/Contents/Helpers/devdock-mcp"
           codesign --verify --deep --strict --verbose=2 "$APP"
+          test -f "$HELPER" || { echo "::error::devdock-mcp helper missing"; exit 1; }
+          test -x "$HELPER" || { echo "::error::devdock-mcp helper not executable"; exit 1; }
+          codesign --verify --strict --verbose=2 "$HELPER"
           ARCHS="$(lipo -archs "$APP/Contents/MacOS/DevDock")"
-          echo "Architectures: $ARCHS"
+          HELPER_ARCHS="$(lipo -archs "$HELPER")"
+          echo "Architectures: DevDock=$ARCHS, devdock-mcp=$HELPER_ARCHS"
           [[ "$ARCHS" == *arm64* ]] || { echo "::error::arm64 slice missing"; exit 1; }
+          [[ "$ARCHS" == "$HELPER_ARCHS" ]] || { echo "::error::devdock-mcp arch mismatch"; exit 1; }
           [[ "$ARCHS" == *x86_64* ]] || echo "::warning::x86_64 slice missing"
+          "$HELPER" --version
+          ./scripts/verify-mcp-stdio.sh "$HELPER"
 
       - name: Package DMG & ZIP
         run: |
