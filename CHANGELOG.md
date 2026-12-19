@@ -4,6 +4,15 @@ All notable changes to DevDock are documented in this file.
 
 ## [Unreleased]
 
+### Added (macOS — Phase 2 AI Apps / MCP Settings & Connect UI)
+- Committed `Package.resolved` for reproducible SwiftPM builds and added FIPS 180-4 multi-block SHA-256 test vectors.
+- Added `MCPActivityLog` in `DevDockReadKit` (`~/Library/Application Support/DevDock/mcp-activity.log`, JSON Lines, mode `0600`, `O_APPEND` single-write, rotation at 512 KB keeping newest ~500 lines, tolerant reader). `devdock-mcp` logs every `tools/call` best-effort with timestamp, client name/version, tool, outcome (`ok`/`disabled`/`error`), and optional `resultCount` — never arguments, queries, note contents, paths, or stored error text.
+- Added `MCPHelperManager` in `DevDockCore` to maintain the stable helper symlink at `~/Library/Application Support/DevDock/bin/devdock-mcp` (`0700` dir, atomic replace only when changed), refuse unstable locations (`AppTranslocation`, `/Volumes/`), and run `devdock-mcp --check` with a 5-second timeout.
+- Added `MCPConfigMerger` in `DevDockCore` with explicit verified client schemas for Claude Desktop, Cursor, VS Code (`servers` root key with `type: "stdio"`), and LM Studio, plus copy-only `claude mcp add` command for Claude Code. Merges only the `devdock` entry, creates a timestamped backup first, writes atomically (`0600`), refuses invalid JSON, and supports Disconnect.
+- Added **Settings > AI Apps (MCP)** in `AppSettingsView` with opt-in confirmation sheet (default off), status rows & self-check, stable path / config copy buttons, per-app Connect/Disconnect preview sheets, and Recent AI activity log viewer with Clear confirmation.
+- Added `scripts/verify-mcp-offline.sh` (best-effort `sandbox-exec` network-deny check) to `ci.yml` and `release.yml`.
+- Updated `web/src/app/privacy/page.tsx`, landing page FAQ, `README.md`, and `docs/MCP.md` with honest MCP data-flow disclosures and verified client config paths.
+
 ### Added (macOS — Phase 1 MCP Server)
 - Split `DevDockReadKit` SwiftPM library target (depends only on `Foundation` and system `sqlite3`, no `AppKit`/`Security`):
   - `NoteChecklistParser` moved from `DevDockApp` with characterization tests and stable checklist item IDs (`<line>:<sha256_prefix8>`).

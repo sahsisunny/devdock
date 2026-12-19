@@ -19,43 +19,50 @@ It lets local MCP clients (Claude Desktop, Claude Code, Cursor, VS Code, LM Stud
 
 ---
 
-## Setup (Phase 1 — Manual Toggle)
+## Setup (macOS App UI)
 
-Phase 2 will add **Settings > AI Apps (MCP)** inside the app. In Phase 1, access defaults to **off** and can be toggled manually via `sqlite3`.
+1. Move **DevDock.app** into `/Applications` (or `~/Applications`) and open it. Do **not** run it directly from a DMG (`/Volumes/`) or an `AppTranslocation` path — DevDock detects unstable locations, skips creating the helper symlink, and disables Connect buttons until moved.
+2. On launch, DevDock creates/updates a stable symlink at:
+   ```text
+   ~/Library/Application Support/DevDock/bin/devdock-mcp
+   ```
+   pointing to the bundled `Contents/Helpers/devdock-mcp` (directory permissions `0700`).
+3. Open **Settings > AI Apps (MCP)**:
+   - Review the status rows (*Helper found and executable*, *App location*, *Database schema*) and click **Run self-check**.
+   - Toggle **Allow AI apps to read DevDock data** ON and confirm in the plain-language disclosure sheet. Access is **off by default** and turning it off takes effect on the next request.
+   - Use **Copy** (stable helper path), **Copy config** (generic `mcpServers` JSON), or the per-app **Connect / Disconnect** buttons (each shows a before/after preview and saves a timestamped `.bak.<timestamp>` backup first).
+   - Inspect or clear local tool-call history under **Recent AI activity** (`~/Library/Application Support/DevDock/mcp-activity.log`, permissions `0600`; stores only timestamp, client, tool name, outcome, and result count — never note contents, queries, or paths).
 
-### 1. Check the bundled helper
+### Verified Client Config Paths (checked 2026-12-19)
+
+| Client | Action | Config Path (macOS) | Root Key | Entry Shape | Official Docs |
+|---|---|---|---|---|---|
+| **Claude Desktop** | Connect / Disconnect | `~/Library/Application Support/Claude/claude_desktop_config.json` | `mcpServers` | `{"command": "<stable path>"}` | https://modelcontextprotocol.io/quickstart/user |
+| **Cursor** | Connect / Disconnect | `~/.cursor/mcp.json` | `mcpServers` | `{"command": "<stable path>"}` | https://docs.cursor.com/context/model-context-protocol |
+| **VS Code** | Connect / Disconnect | `~/Library/Application Support/Code/User/mcp.json` | `servers` | `{"type": "stdio", "command": "<stable path>"}` | https://code.visualstudio.com/docs/copilot/chat/mcp-servers |
+| **LM Studio** | Connect / Disconnect | `~/.lmstudio/mcp.json` | `mcpServers` | `{"command": "<stable path>"}` | https://lmstudio.ai/docs/app/mcp |
+| **Claude Code** | Copy command only | *(CLI-managed; DevDock never edits its files)* | — | `claude mcp add --transport stdio --scope user devdock -- "<stable path>"` | https://docs.anthropic.com/en/docs/claude-code/mcp |
+
+### Manual CLI Toggle & Offline Proof
+
+You can also inspect or toggle `mcp_read_enabled` directly with `sqlite3`:
 
 ```bash
-/Applications/DevDock.app/Contents/Helpers/devdock-mcp --version
-/Applications/DevDock.app/Contents/Helpers/devdock-mcp --check
-```
+~/Library/Application\ Support/DevDock/bin/devdock-mcp --version
+~/Library/Application\ Support/DevDock/bin/devdock-mcp --check
 
-`--check` opens the database read-only, validates the required schema, prints the current `mcp_read_enabled` state, and exits `0` on success or `1` on error.
-
-### 2. Enable read-only MCP access
-
-```bash
 sqlite3 "$HOME/Library/Application Support/DevDock/devdock.sqlite" \
   "INSERT OR REPLACE INTO settings (key, value) VALUES ('mcp_read_enabled', 'true');"
-```
 
-To disable access again:
-
-```bash
+# Disable again:
 sqlite3 "$HOME/Library/Application Support/DevDock/devdock.sqlite" \
   "INSERT OR REPLACE INTO settings (key, value) VALUES ('mcp_read_enabled', 'false');"
 ```
 
-### 3. Client configuration snippet
+To run the best-effort offline sandbox check (note: `sandbox-exec` is deprecated by Apple, so this check skips cleanly if unavailable):
 
-```json
-{
-  "mcpServers": {
-    "devdock": {
-      "command": "/Applications/DevDock.app/Contents/Helpers/devdock-mcp"
-    }
-  }
-}
+```bash
+./scripts/verify-mcp-offline.sh dist/DevDock.app/Contents/Helpers/devdock-mcp
 ```
 
 ---
