@@ -44,6 +44,7 @@ struct DevDockMCPMain {
             }
         }
 
+        let clientIdentity = ClientIdentityBox()
         let logger = Logger(label: "com.sunnysahsi.devdock.mcp")
         let server = Server(
             name: DevDockMCPInfo.name,
@@ -59,16 +60,41 @@ struct DevDockMCPMain {
         }
 
         await server.withMethodHandler(CallTool.self) { params in
-            DevDockMCPTools.dispatch(name: params.name, arguments: params.arguments)
+            let client = await clientIdentity.current()
+            return DevDockMCPTools.dispatch(name: params.name, arguments: params.arguments, client: client)
         }
 
         let transport = StdioTransport(logger: logger)
         do {
-            try await server.start(transport: transport)
+            try await server.start(transport: transport) { clientInfo, _ in
+                let name = clientInfo.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let version = clientInfo.version.trimmingCharacters(in: .whitespacesAndNewlines)
+                let label: String
+                if !name.isEmpty && !version.isEmpty {
+                    label = "\(name)/\(version)"
+                } else if !name.isEmpty {
+                    label = name
+                } else {
+                    label = "unknown"
+                }
+                await clientIdentity.set(label)
+            }
             await server.waitUntilCompleted()
         } catch {
             logger.error("Server terminated with error: \(error.localizedDescription)")
             exit(1)
+        }
+    }
+
+    private actor ClientIdentityBox {
+        private var label: String = "unknown"
+
+        func set(_ newValue: String) {
+            label = newValue
+        }
+
+        func current() -> String {
+            label
         }
     }
 

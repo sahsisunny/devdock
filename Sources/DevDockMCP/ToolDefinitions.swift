@@ -175,14 +175,25 @@ enum DevDockMCPTools {
         annotations: readOnlyAnnotations
     )
 
-    static func dispatch(name: String, arguments: [String: Value]?) -> CallTool.Result {
+    static func dispatch(name: String, arguments: [String: Value]?, client: String) -> CallTool.Result {
+        func logAndReturn(_ result: CallTool.Result, outcome: MCPActivityOutcome, count: Int? = nil) -> CallTool.Result {
+            MCPActivityLog.appendBestEffort(MCPActivityEntry(
+                client: client,
+                tool: name,
+                outcome: outcome,
+                resultCount: count
+            ))
+            return result
+        }
+
         let reader: ReadOnlyDatabaseReader
         do {
             reader = try ReadOnlyDatabaseReader()
         } catch let error as ReadKitError {
-            return makeError(error.localizedDescription)
+            let outcome: MCPActivityOutcome = (error == .accessDisabled) ? .disabled : .error
+            return logAndReturn(makeError(error.localizedDescription), outcome: outcome)
         } catch {
-            return makeError("Unable to open DevDock database read-only.")
+            return logAndReturn(makeError("Unable to open DevDock database read-only."), outcome: .error)
         }
 
         do {
@@ -190,7 +201,7 @@ enum DevDockMCPTools {
             case "list_profiles":
                 let includeArchived = arguments?["include_archived"]?.boolValue ?? false
                 let response = try reader.listProfiles(includeArchived: includeArchived)
-                return try makeJSONResult(response)
+                return logAndReturn(try makeJSONResult(response), outcome: .ok, count: response.profiles.count)
 
             case "list_projects":
                 let filter = ProjectQueryFilter(
@@ -203,45 +214,47 @@ enum DevDockMCPTools {
                     offset: arguments?["offset"]?.intValue ?? 0
                 )
                 let response = try reader.listProjects(filter: filter)
-                return try makeJSONResult(response)
+                return logAndReturn(try makeJSONResult(response), outcome: .ok, count: response.projects.count)
 
             case "get_project":
                 guard let id = arguments?["id"]?.stringValue,
                       !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return makeError("Missing required parameter 'id'.")
+                    return logAndReturn(makeError("Missing required parameter 'id'."), outcome: .error)
                 }
                 let response = try reader.getProject(id: id)
-                return try makeJSONResult(response)
+                return logAndReturn(try makeJSONResult(response), outcome: .ok, count: 1)
 
             case "get_project_notes":
                 guard let id = arguments?["id"]?.stringValue,
                       !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return makeError("Missing required parameter 'id'.")
+                    return logAndReturn(makeError("Missing required parameter 'id'."), outcome: .error)
                 }
                 let includeDone = arguments?["include_done"]?.boolValue ?? true
                 let response = try reader.getProjectNotes(projectId: id, includeDone: includeDone)
-                return try makeJSONResult(response)
+                return logAndReturn(try makeJSONResult(response), outcome: .ok, count: response.notes.count)
 
             case "search":
                 guard let query = arguments?["query"]?.stringValue else {
-                    return makeError("Missing required parameter 'query'.")
+                    return logAndReturn(makeError("Missing required parameter 'query'."), outcome: .error)
                 }
                 let limit = arguments?["limit"]?.intValue ?? ReadOnlyDatabaseReader.defaultLimit
                 let response = try reader.search(query: query, limit: limit)
-                return try makeJSONResult(response)
+                return logAndReturn(try makeJSONResult(response), outcome: .ok, count: response.hits.count)
 
             case "get_recent_activity":
                 let limit = arguments?["limit"]?.intValue ?? ReadOnlyDatabaseReader.defaultLimit
                 let response = try reader.getRecentActivity(limit: limit)
-                return try makeJSONResult(response)
+                let count = response.mostOpened.count + response.recentlyOpened.count
+                return logAndReturn(try makeJSONResult(response), outcome: .ok, count: count)
 
             default:
-                return makeError("Unknown tool '\(name)'.")
+                return logAndReturn(makeError("Unknown tool '\(name)'."), outcome: .error)
             }
         } catch let error as ReadKitError {
-            return makeError(error.localizedDescription)
+            let outcome: MCPActivityOutcome = (error == .accessDisabled) ? .disabled : .error
+            return logAndReturn(makeError(error.localizedDescription), outcome: outcome)
         } catch {
-            return makeError("Tool execution failed.")
+            return logAndReturn(makeError("Tool execution failed."), outcome: .error)
         }
     }
 
