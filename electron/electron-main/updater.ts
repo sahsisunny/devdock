@@ -185,7 +185,7 @@ function detectLinuxPackageHints(): { hasDpkg: boolean; hasRpm: boolean; hasPacm
 
 let currentState: UpdateStatusState = {
   phase: "idle",
-  currentVersion: "1.1.2"
+  currentVersion: "1.1.3"
 };
 
 export function initUpdaterState(currentVersion: string, lastCheckedAt?: string): void {

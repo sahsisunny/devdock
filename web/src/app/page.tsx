@@ -77,12 +77,12 @@ const PILLARS = [
     icon: LayoutGrid,
     title: "Menu Bar & Tray Widgets",
     points: [
-      "macOS Menu Bar Status Widget with `-` / `+` size scaling",
+      "macOS Menu Bar Status Widget with deduplicated sections",
       "Windows & Linux OS System Tray quick launcher",
       "One-click Open in IDE, Repository & Landing Page actions",
     ],
     href: "#download",
-    linkLabel: "Download v1.1.2",
+    linkLabel: "Download v1.1.3",
   },
 ];
 
@@ -169,7 +169,7 @@ const FAQS = [
   },
   {
     q: "How do the macOS Menu Bar Status Widget and System Tray launchers work?",
-    a: "On macOS, DevDock places an interactive Status Widget in your top-right Menu Bar with −/+ size scaling, Selected Projects, Most Opened, Favorites, Recently Opened, Pinned Notes, and three direct actions per project: Open in IDE, Open Repository, and Open Landing Page. On Windows and Linux, DevDock creates a matching System Tray launcher.",
+    a: "On macOS, DevDock places an interactive Status Widget in your top-right Menu Bar with deduplicated Selected Projects, Most Opened, Favorites, Recently Opened, Pinned Notes, and three direct actions per project: Open in IDE, Open Repository, and Open Landing Page. On Windows and Linux, DevDock creates a matching System Tray launcher.",
   },
   {
     q: "What is the difference between the macOS and Windows / Linux editions?",

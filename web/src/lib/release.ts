@@ -39,7 +39,7 @@ export interface ReleaseInfo {
   allAssets: ReleaseAssetItem[];
 }
 
-const FALLBACK_VERSION = "1.1.2";
+const FALLBACK_VERSION = "1.1.3";
 const FALLBACK_TAG = `v${FALLBACK_VERSION}`;
 
 const FALLBACK_ASSET_NAMES = [
@@ -69,10 +69,10 @@ function fallbackAssetUrl(name: string): string {
 }
 
 const FALLBACK_CHANGES: string[] = [
-  "Readable formatted What's New release notes in both macOS and Electron in-app updaters",
-  "Fixed automatic macOS app termination and relaunch after installing an update",
-  "Dedicated Landing Page URL field and one-click Landing Page buttons across cards, Command Center, Menu Bar, and System Tray",
-  "Streamlined 3-action Menu Bar & Tray quick launchers (Open in IDE, Open Repository, Open Landing Page) plus − / + Menu Bar scaling",
+  "Deduplicated projects across Menu Bar Status Widget and System Tray sections (Selected Projects, Most Opened, Favorites, Recently Opened)",
+  "Persisted Group by Category and card layout mode (Default, Compact, List) in the database across macOS and Electron",
+  "Removed widget size scaling controls and moved Privacy Policy and Terms & Licenses to external links inside About",
+  "Fixed macOS Menu Bar popover light/dark appearance contrast and adopted macOS 26 Liquid Glass styling",
 ];
 
 function extractReleaseChanges(body?: string | null): string[] {
@@ -156,7 +156,7 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
     const res = await fetch("https://api.github.com/repos/sahsisunny/devdock/releases/latest", {
       headers: {
         Accept: "application/vnd.github+json",
-        "User-Agent": "DevDock-Web/1.1.2",
+        "User-Agent": "DevDock-Web/1.1.3",
       },
       cache: "no-store",
       signal: AbortSignal.timeout(5000),

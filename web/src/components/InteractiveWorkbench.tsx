@@ -470,7 +470,7 @@ export function InteractiveWorkbench() {
                   Menu Bar &amp; System Tray Launcher
                 </div>
                 <p style={{ fontSize: "0.78rem", marginBottom: "0.6rem" }}>
-                  One-click Open in IDE, Open Repository, and Open Landing Page actions with − / + Menu Bar size scaling and Pinned Notes.
+                  One-click Open in IDE, Open Repository, and Open Landing Page actions with deduplicated sections and Pinned Notes.
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
                   {["Open in IDE", "Open Repository", "Open Landing Page", "Pinned Notes"].map((badge) => (

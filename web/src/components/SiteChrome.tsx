@@ -16,7 +16,7 @@ const NAV_LINKS = [
 
 export function SiteHeader({
   dmgUrl,
-  versionTag = "v1.1.2",
+  versionTag = "v1.1.3",
 }: {
   dmgUrl: string;
   versionTag?: string;
