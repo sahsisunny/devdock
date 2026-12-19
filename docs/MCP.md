@@ -24,9 +24,9 @@ It lets local MCP clients (Claude Desktop, Claude Code, Cursor, VS Code, LM Stud
 1. Move **DevDock.app** into `/Applications` (or `~/Applications`) and open it. Do **not** run it directly from a DMG (`/Volumes/`) or an `AppTranslocation` path — DevDock detects unstable locations, skips creating the helper symlink, and disables Connect buttons until moved.
 2. On launch, DevDock creates/updates a stable symlink at:
    ```text
-   ~/Library/Application Support/DevDock/bin/devdock-mcp
+   ~/.devdock/bin/devdock-mcp
    ```
-   pointing to the bundled `Contents/Helpers/devdock-mcp` (directory permissions `0700`).
+   pointing to the bundled `Contents/Helpers/devdock-mcp` (directory permissions `0700`, space-free so clients like Cursor that split `"command"` on spaces work reliably).
 3. Open **Settings > AI Apps (MCP)**:
    - Review the status rows (*Helper found and executable*, *App location*, *Database schema*) and click **Run self-check**.
    - Toggle **Allow AI apps to read DevDock data** ON and confirm in the plain-language disclosure sheet. Access is **off by default** and turning it off takes effect on the next request.
@@ -48,8 +48,8 @@ It lets local MCP clients (Claude Desktop, Claude Code, Cursor, VS Code, LM Stud
 You can also inspect or toggle `mcp_read_enabled` directly with `sqlite3`:
 
 ```bash
-~/Library/Application\ Support/DevDock/bin/devdock-mcp --version
-~/Library/Application\ Support/DevDock/bin/devdock-mcp --check
+~/.devdock/bin/devdock-mcp --version
+~/.devdock/bin/devdock-mcp --check
 
 sqlite3 "$HOME/Library/Application Support/DevDock/devdock.sqlite" \
   "INSERT OR REPLACE INTO settings (key, value) VALUES ('mcp_read_enabled', 'true');"

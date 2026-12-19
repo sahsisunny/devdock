@@ -28,8 +28,16 @@ public enum DevDockPaths {
         defaultDataDirectoryURL().appendingPathComponent("mcp-activity.log")
     }
 
+    /// Returns the stable symlink directory for `devdock-mcp`.
+    /// Uses `~/.devdock/bin` (space-free, DevDock-owned, mode `0700`) so clients like Cursor
+    /// that split `"command"` on spaces can launch the helper reliably.
+    /// In `#if DEBUG`, an active `DEVDOCK_DATA_DIR` override places `bin/` inside the override dir.
     public static func defaultBinDirectoryURL() -> URL {
-        defaultDataDirectoryURL().appendingPathComponent("bin", isDirectory: true)
+        #if DEBUG
+        return resolveBinDirectoryURL(environment: ProcessInfo.processInfo.environment, logWarning: true)
+        #else
+        return systemBinDirectoryURL()
+        #endif
     }
 
     #if DEBUG
@@ -37,16 +45,36 @@ public enum DevDockPaths {
         environment: [String: String],
         logWarning: Bool = false
     ) -> URL {
-        if let raw = environment["DEVDOCK_DATA_DIR"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-           !raw.isEmpty,
-           raw.hasPrefix("/") {
+        if let raw = validatedOverridePath(from: environment) {
             if logWarning {
                 emitOverrideWarningOnce()
             }
             return URL(fileURLWithPath: raw, isDirectory: true)
         }
         return systemApplicationSupportDevDockURL()
+    }
+
+    static func resolveBinDirectoryURL(
+        environment: [String: String],
+        logWarning: Bool = false
+    ) -> URL {
+        if let raw = validatedOverridePath(from: environment) {
+            if logWarning {
+                emitOverrideWarningOnce()
+            }
+            return URL(fileURLWithPath: raw, isDirectory: true).appendingPathComponent("bin", isDirectory: true)
+        }
+        return systemBinDirectoryURL()
+    }
+
+    private static func validatedOverridePath(from environment: [String: String]) -> String? {
+        guard let raw = environment["DEVDOCK_DATA_DIR"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty,
+              raw.hasPrefix("/") else {
+            return nil
+        }
+        return raw
     }
 
     private static func emitOverrideWarningOnce() {
@@ -65,5 +93,11 @@ public enum DevDockPaths {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support", isDirectory: true)
         return appSupport.appendingPathComponent("DevDock", isDirectory: true)
+    }
+
+    private static func systemBinDirectoryURL() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".devdock", isDirectory: true)
+            .appendingPathComponent("bin", isDirectory: true)
     }
 }
