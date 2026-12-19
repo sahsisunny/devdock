@@ -1,4 +1,5 @@
 import Darwin
+import DevDockReadKit
 import Foundation
 
 public enum MCPAppLocationStatus: Equatable, Sendable {
@@ -59,11 +60,7 @@ public enum MCPHelperManager {
     public static let selfCheckTimeoutSeconds: TimeInterval = 5.0
 
     public static func defaultBinDirectory() -> URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support", isDirectory: true)
-        return appSupport
-            .appendingPathComponent("DevDock", isDirectory: true)
-            .appendingPathComponent("bin", isDirectory: true)
+        DevDockPaths.defaultBinDirectoryURL()
     }
 
     public static func defaultStableHelperURL() -> URL {

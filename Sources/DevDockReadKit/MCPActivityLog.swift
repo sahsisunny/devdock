@@ -35,11 +35,7 @@ public enum MCPActivityLog {
     public static let filePermissions: mode_t = 0o600
 
     public static func defaultLogURL() -> URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support", isDirectory: true)
-        return appSupport
-            .appendingPathComponent("DevDock", isDirectory: true)
-            .appendingPathComponent("mcp-activity.log")
+        DevDockPaths.defaultActivityLogURL()
     }
 
     /// Formats a date as UTC ISO-8601 (`2026-12-19T03:00:00Z`).

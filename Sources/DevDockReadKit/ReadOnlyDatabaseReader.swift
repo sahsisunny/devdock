@@ -69,12 +69,7 @@ public final class ReadOnlyDatabaseReader: @unchecked Sendable {
     private var db: OpaquePointer?
 
     public static func defaultDatabasePath() -> String {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support", isDirectory: true)
-        return appSupport
-            .appendingPathComponent("DevDock", isDirectory: true)
-            .appendingPathComponent("devdock.sqlite")
-            .path
+        DevDockPaths.defaultDatabaseURL().path
     }
 
     public init(databasePath: String = ReadOnlyDatabaseReader.defaultDatabasePath()) throws {

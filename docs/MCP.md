@@ -82,6 +82,12 @@ See [docs/mcp-tools.md](mcp-tools.md) for full JSON schemas and response shapes.
 
 ---
 
+## Testing
+
+In **debug builds only** (`#if DEBUG`), `DevDockPaths` honors the `DEVDOCK_DATA_DIR` environment variable when set to an absolute path, redirecting `devdock.sqlite`, `mcp-activity.log`, and the `bin/` symlink directory for isolated local testing (and printing `DEBUG: using DEVDOCK_DATA_DIR override` once to `stderr`). Relative or empty values are ignored.
+
+**Why it does not exist in release builds**: The `DEVDOCK_DATA_DIR` code path is compiled out under `#if DEBUG` so production binaries cannot be redirected via environment variables and always use `~/Library/Application Support/DevDock`. Both `ci.yml` and `release.yml` verify that `strings` finds zero occurrences of `DEVDOCK_DATA_DIR` in the release `devdock-mcp` and `DevDock` binaries.
+
 ## Manual Verification with MCP Inspector
 
 1. Build the app bundle (or point at `.build/release/devdock-mcp`):
