@@ -9,7 +9,12 @@ let package = Package(
     products: [
         .library(name: "DevDockReadKit", targets: ["DevDockReadKit"]),
         .library(name: "DevDockCore", targets: ["DevDockCore"]),
-        .executable(name: "DevDock", targets: ["DevDockApp"])
+        .executable(name: "DevDock", targets: ["DevDockApp"]),
+        .executable(name: "devdock-mcp", targets: ["DevDockMCP"])
+    ],
+    dependencies: [
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1"),
+        .package(url: "https://github.com/apple/swift-log.git", from: "1.5.0")
     ],
     targets: [
         .target(
@@ -33,6 +38,14 @@ let package = Package(
             dependencies: ["DevDockCore", "DevDockReadKit"],
             linkerSettings: [
                 .linkedFramework("AppKit")
+            ]
+        ),
+        .executableTarget(
+            name: "DevDockMCP",
+            dependencies: [
+                "DevDockReadKit",
+                .product(name: "MCP", package: "swift-sdk"),
+                .product(name: "Logging", package: "swift-log")
             ]
         ),
         .testTarget(
