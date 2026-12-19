@@ -33,9 +33,12 @@ public struct MCPClientSpec: Identifiable, Equatable, Sendable {
         return ["command": commandPath]
     }
 
+    public static func posixSingleQuote(_ raw: String) -> String {
+        "'" + raw.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
     public func claudeCodeAddCommand(commandPath: String) -> String {
-        let escaped = commandPath.replacingOccurrences(of: "\"", with: "\\\"")
-        return "claude mcp add --transport stdio --scope user devdock -- \"\(escaped)\""
+        "claude mcp add --transport stdio --scope user devdock -- \(Self.posixSingleQuote(commandPath))"
     }
 
     public static let all: [MCPClientSpec] = [

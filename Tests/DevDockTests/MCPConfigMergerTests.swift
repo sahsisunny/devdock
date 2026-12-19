@@ -164,12 +164,43 @@ struct MCPConfigMergerTests {
         }
     }
 
-    @Test("Claude Code is copy-only and builds valid CLI command")
+    @Test("Claude Code is copy-only and builds valid POSIX single-quoted CLI command")
     func testClaudeCodeCopyOnly() throws {
         let spec = MCPClientSpec.spec(for: .claudeCode)
         #expect(!spec.supportsDirectConnect)
         #expect(MCPConfigMerger.connectionState(for: spec, commandPath: stablePath) == .copyOnly)
-        #expect(spec.claudeCodeAddCommand(commandPath: stablePath) == "claude mcp add --transport stdio --scope user devdock -- \"\(stablePath)\"")
+
+        let prefix = "claude mcp add --transport stdio --scope user devdock -- "
+        let testPaths = [
+            "/tmp/path with spaces/devdock-mcp",
+            "/tmp/with\"doublequote/devdock-mcp",
+            "/tmp/with'singlequote/devdock-mcp",
+            "/tmp/$HOME/devdock-mcp",
+            "/tmp/with`backtick`/devdock-mcp",
+            "/tmp/with\\backslash/devdock-mcp",
+            "/tmp/café-日本語/devdock-mcp"
+        ]
+
+        for path in testPaths {
+            let cmd = spec.claudeCodeAddCommand(commandPath: path)
+            #expect(cmd.hasPrefix(prefix))
+            let quotedArg = String(cmd.dropFirst(prefix.count))
+
+            for shell in ["/bin/sh", "/bin/zsh"] {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: shell)
+                proc.arguments = ["-c", "printf '%s' \(quotedArg)"]
+                let out = Pipe()
+                proc.standardOutput = out
+                proc.standardError = Pipe()
+                try proc.run()
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                proc.waitUntilExit()
+                #expect(proc.terminationStatus == 0, "\(shell) failed for path \(path)")
+                #expect(String(decoding: data, as: UTF8.self) == path, "\(shell) round-trip mismatch for \(path)")
+            }
+        }
+
         #expect(throws: MCPConfigMergerError.clientDoesNotSupportDirectConnect) {
             _ = try MCPConfigMerger.previewConnect(client: spec, commandPath: stablePath)
         }
