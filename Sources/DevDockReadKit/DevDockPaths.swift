@@ -28,6 +28,10 @@ public enum DevDockPaths {
         defaultDataDirectoryURL().appendingPathComponent("mcp-activity.log")
     }
 
+    public static func defaultWriteSocketURL() -> URL {
+        defaultDataDirectoryURL().appendingPathComponent("devdock-mcp.sock")
+    }
+
     /// Returns the stable symlink directory for `devdock-mcp`.
     /// Uses `~/.devdock/bin` (space-free, DevDock-owned, mode `0700`) so clients like Cursor
     /// that split `"command"` on spaces can launch the helper reliably.

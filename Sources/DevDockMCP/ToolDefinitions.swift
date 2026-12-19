@@ -15,13 +15,30 @@ enum DevDockMCPTools {
         openWorldHint: false
     )
 
+    static let writeIdempotentAnnotations = Tool.Annotations(
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false
+    )
+
+    static let writeNonIdempotentAnnotations = Tool.Annotations(
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false
+    )
+
     static let all: [Tool] = [
         listProfilesTool,
         listProjectsTool,
         getProjectTool,
         getProjectNotesTool,
         searchTool,
-        getRecentActivityTool
+        getRecentActivityTool,
+        openProjectTool,
+        addNoteTool,
+        toggleChecklistItemTool
     ]
 
     private static let listProfilesTool = Tool(
@@ -175,6 +192,85 @@ enum DevDockMCPTools {
         annotations: readOnlyAnnotations
     )
 
+    private static let openProjectTool = Tool(
+        name: "open_project",
+        title: "Open Project",
+        description: "Open a DevDock project in its preferred IDE (or a specified IDE). Requires 'Allow AI apps to make changes' enabled in Settings and DevDock running.",
+        inputSchema: .object([
+            "type": .string("object"),
+            "properties": .object([
+                "id": .object([
+                    "type": .string("string"),
+                    "description": .string("Project ID.")
+                ]),
+                "ide": .object([
+                    "type": .string("string"),
+                    "description": .string("Optional IDE ID or case-insensitive name (defaults to project's preferred IDE).")
+                ])
+            ]),
+            "required": .array([.string("id")]),
+            "additionalProperties": .bool(false)
+        ]),
+        annotations: writeIdempotentAnnotations
+    )
+
+    private static let addNoteTool = Tool(
+        name: "add_note",
+        title: "Add Project Note",
+        description: "Create a new note on a DevDock project. Requires 'Allow AI apps to make changes' enabled in Settings and DevDock running. Never deletes or overwrites existing notes.",
+        inputSchema: .object([
+            "type": .string("object"),
+            "properties": .object([
+                "projectId": .object([
+                    "type": .string("string"),
+                    "description": .string("Target project ID.")
+                ]),
+                "title": .object([
+                    "type": .string("string"),
+                    "description": .string("Note title (max 200 characters).")
+                ]),
+                "body": .object([
+                    "type": .string("string"),
+                    "description": .string("Note body content (Markdown; supports '- [ ]' checklist lines; max 20,000 characters).")
+                ]),
+                "tags": .object([
+                    "type": .string("array"),
+                    "items": .object(["type": .string("string")]),
+                    "description": .string("Optional tags (max 20).")
+                ])
+            ]),
+            "required": .array([.string("projectId"), .string("title"), .string("body")]),
+            "additionalProperties": .bool(false)
+        ]),
+        annotations: writeNonIdempotentAnnotations
+    )
+
+    private static let toggleChecklistItemTool = Tool(
+        name: "toggle_checklist_item",
+        title: "Toggle Checklist Item",
+        description: "Set a checklist item inside a DevDock note to done=true or done=false using its stable itemId ('<line>:<sha256_prefix8>' from get_project_notes). Rejects stale edits if the line changed. Requires 'Allow AI apps to make changes' enabled and DevDock running.",
+        inputSchema: .object([
+            "type": .string("object"),
+            "properties": .object([
+                "noteId": .object([
+                    "type": .string("string"),
+                    "description": .string("Note ID.")
+                ]),
+                "itemId": .object([
+                    "type": .string("string"),
+                    "description": .string("Checklist item ID from get_project_notes ('<line>:<8 hex>').")
+                ]),
+                "done": .object([
+                    "type": .string("boolean"),
+                    "description": .string("Desired completion state.")
+                ])
+            ]),
+            "required": .array([.string("noteId"), .string("itemId"), .string("done")]),
+            "additionalProperties": .bool(false)
+        ]),
+        annotations: writeIdempotentAnnotations
+    )
+
     static func dispatch(name: String, arguments: [String: Value]?, client: String) -> CallTool.Result {
         func logAndReturn(_ result: CallTool.Result, outcome: MCPActivityOutcome, count: Int? = nil) -> CallTool.Result {
             MCPActivityLog.appendBestEffort(MCPActivityEntry(
@@ -247,14 +343,113 @@ enum DevDockMCPTools {
                 let count = response.mostOpened.count + response.recentlyOpened.count
                 return logAndReturn(try makeJSONResult(response), outcome: .ok, count: count)
 
+            case "open_project":
+                guard try reader.isReadAccessEnabled() else {
+                    return logAndReturn(makeError(ReadKitError.accessDisabled.localizedDescription), outcome: .disabled)
+                }
+                guard try reader.isWriteAccessEnabled() else {
+                    return logAndReturn(makeError(ReadKitError.writeAccessDisabled.localizedDescription), outcome: .disabled)
+                }
+                guard let id = arguments?["id"]?.stringValue,
+                      !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return logAndReturn(makeError("Missing required parameter 'id'."), outcome: .error)
+                }
+                let req = MCPWriteRequest(
+                    action: .openProject,
+                    client: client,
+                    projectId: id,
+                    ide: arguments?["ide"]?.stringValue
+                )
+                return forwardWriteRequest(req, logAndReturn: logAndReturn)
+
+            case "add_note":
+                guard try reader.isReadAccessEnabled() else {
+                    return logAndReturn(makeError(ReadKitError.accessDisabled.localizedDescription), outcome: .disabled)
+                }
+                guard try reader.isWriteAccessEnabled() else {
+                    return logAndReturn(makeError(ReadKitError.writeAccessDisabled.localizedDescription), outcome: .disabled)
+                }
+                guard let projectId = arguments?["projectId"]?.stringValue,
+                      !projectId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return logAndReturn(makeError("Missing required parameter 'projectId'."), outcome: .error)
+                }
+                guard let title = arguments?["title"]?.stringValue else {
+                    return logAndReturn(makeError("Missing required parameter 'title'."), outcome: .error)
+                }
+                guard let body = arguments?["body"]?.stringValue else {
+                    return logAndReturn(makeError("Missing required parameter 'body'."), outcome: .error)
+                }
+                let tags = arguments?["tags"]?.arrayValue?.compactMap(\.stringValue)
+                let req = MCPWriteRequest(
+                    action: .addNote,
+                    client: client,
+                    projectId: projectId,
+                    title: title,
+                    body: body,
+                    tags: tags
+                )
+                return forwardWriteRequest(req, logAndReturn: logAndReturn)
+
+            case "toggle_checklist_item":
+                guard try reader.isReadAccessEnabled() else {
+                    return logAndReturn(makeError(ReadKitError.accessDisabled.localizedDescription), outcome: .disabled)
+                }
+                guard try reader.isWriteAccessEnabled() else {
+                    return logAndReturn(makeError(ReadKitError.writeAccessDisabled.localizedDescription), outcome: .disabled)
+                }
+                guard let noteId = arguments?["noteId"]?.stringValue,
+                      !noteId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return logAndReturn(makeError("Missing required parameter 'noteId'."), outcome: .error)
+                }
+                guard let itemId = arguments?["itemId"]?.stringValue,
+                      !itemId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return logAndReturn(makeError("Missing required parameter 'itemId'."), outcome: .error)
+                }
+                guard let done = arguments?["done"]?.boolValue else {
+                    return logAndReturn(makeError("Missing required parameter 'done'."), outcome: .error)
+                }
+                let req = MCPWriteRequest(
+                    action: .toggleChecklistItem,
+                    client: client,
+                    noteId: noteId,
+                    itemId: itemId,
+                    done: done
+                )
+                return forwardWriteRequest(req, logAndReturn: logAndReturn)
+
             default:
                 return logAndReturn(makeError("Unknown tool '\(name)'."), outcome: .error)
             }
         } catch let error as ReadKitError {
-            let outcome: MCPActivityOutcome = (error == .accessDisabled) ? .disabled : .error
+            let outcome: MCPActivityOutcome = (error == .accessDisabled || error == .writeAccessDisabled) ? .disabled : .error
             return logAndReturn(makeError(error.localizedDescription), outcome: outcome)
         } catch {
             return logAndReturn(makeError("Tool execution failed."), outcome: .error)
+        }
+    }
+
+    private static func forwardWriteRequest(
+        _ request: MCPWriteRequest,
+        logAndReturn: (CallTool.Result, MCPActivityOutcome, Int?) -> CallTool.Result
+    ) -> CallTool.Result {
+        do {
+            let response = try MCPWriteIPC.send(request)
+            guard response.ok else {
+                let outcome = response.errorOutcome ?? .error
+                return logAndReturn(makeError(response.error ?? "Write operation failed."), outcome, nil)
+            }
+            let jsonText = response.resultJSON ?? "{}"
+            let structured = (try? JSONDecoder().decode(Value.self, from: Data(jsonText.utf8)))
+            let result = CallTool.Result(
+                content: [.text(text: jsonText, annotations: nil, _meta: nil)],
+                structuredContent: structured,
+                isError: false
+            )
+            return logAndReturn(result, .ok, response.resultCount ?? 1)
+        } catch let error as MCPWriteIPCError {
+            return logAndReturn(makeError(error.localizedDescription), .error, nil)
+        } catch {
+            return logAndReturn(makeError("Failed to execute write operation via DevDock app."), .error, nil)
         }
     }
 

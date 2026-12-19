@@ -7,6 +7,7 @@ public enum ReadKitError: Error, LocalizedError, Sendable, Equatable {
     case openFailed(String)
     case schemaMismatch(String)
     case accessDisabled
+    case writeAccessDisabled
     case projectNotFound(String)
     case queryFailed(String)
 
@@ -22,6 +23,8 @@ public enum ReadKitError: Error, LocalizedError, Sendable, Equatable {
             return "The DevDock database version is not recognized and devdock-mcp must be updated. (\(details))"
         case .accessDisabled:
             return "MCP access is disabled in DevDock Settings."
+        case .writeAccessDisabled:
+            return "MCP write access is disabled in DevDock Settings."
         case .projectNotFound(let id):
             return "Project not found for id '\(id)'."
         case .queryFailed(let message):
@@ -36,6 +39,7 @@ public final class ReadOnlyDatabaseReader: @unchecked Sendable {
     public static let maxNoteContentCharacters = 20_000
     public static let maxResponseBytes = 200_000
     public static let consentSettingKey = "mcp_read_enabled"
+    public static let writeConsentSettingKey = "mcp_write_enabled"
     public static let busyTimeoutMilliseconds = 5000
 
     /// Strictly required schema subset. Never inspects or reads credential/GitHub tables.
@@ -146,6 +150,13 @@ public final class ReadOnlyDatabaseReader: @unchecked Sendable {
         }
     }
 
+    /// Returns true strictly when `settings.value == "true"` for `mcp_write_enabled`.
+    public func isWriteAccessEnabled() throws -> Bool {
+        try queue.sync {
+            try isSettingTrueUnlocked(key: Self.writeConsentSettingKey)
+        }
+    }
+
     private func ensureConsentUnlocked() throws {
         guard try isReadAccessEnabledUnlocked() else {
             throw ReadKitError.accessDisabled
@@ -153,8 +164,12 @@ public final class ReadOnlyDatabaseReader: @unchecked Sendable {
     }
 
     private func isReadAccessEnabledUnlocked() throws -> Bool {
+        try isSettingTrueUnlocked(key: Self.consentSettingKey)
+    }
+
+    private func isSettingTrueUnlocked(key: String) throws -> Bool {
         let value = try withStatement("SELECT value FROM settings WHERE key = ?;") { stmt in
-            bindText(stmt, 1, Self.consentSettingKey)
+            bindText(stmt, 1, key)
             let step = sqlite3_step(stmt)
             if step == SQLITE_ROW {
                 return columnText(stmt, 0)

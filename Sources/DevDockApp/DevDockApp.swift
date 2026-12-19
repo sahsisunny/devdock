@@ -60,11 +60,56 @@ private final class DevDockURLRouter {
 }
 
 @MainActor
+final class MCPWriteServerController {
+    static let shared = MCPWriteServerController()
+    private var server: MCPWriteSocketServer?
+
+    private init() {}
+
+    var isRunning: Bool {
+        server?.running == true
+    }
+
+    func sync(with store: DevDockStore) {
+        let shouldRun = store.isMCPReadEnabled() && store.isMCPWriteEnabled()
+        if shouldRun {
+            start(with: store)
+        } else {
+            stop()
+        }
+    }
+
+    func start(with store: DevDockStore) {
+        if server?.running == true { return }
+        let newServer = MCPWriteSocketServer { request in
+            await MainActor.run {
+                store.handleMCPWriteRequest(request)
+            }
+        }
+        do {
+            try newServer.start()
+            server = newServer
+        } catch {
+            server = nil
+        }
+    }
+
+    func stop() {
+        server?.stop()
+        server = nil
+    }
+}
+
+@MainActor
 private final class DevDockAppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             DevDockURLRouter.shared.handle(url)
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MCPWriteServerController.shared.stop()
     }
 }
 
@@ -91,6 +136,8 @@ struct DevDockApp: App {
             }
             // Refresh the stable MCP helper symlink on launch (no-op if app is in /Volumes or AppTranslocation).
             _ = MCPHelperManager.refreshStableSymlink()
+            // Start the local 0600 Unix domain socket only when both read and write toggles are enabled.
+            MCPWriteServerController.shared.sync(with: loadedStore)
         } catch {
             _initError = State(initialValue: error.localizedDescription)
         }

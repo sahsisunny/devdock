@@ -4,6 +4,12 @@ All notable changes to DevDock are documented in this file.
 
 ## [Unreleased]
 
+### Added (macOS — Phase 3 Opt-In Write Tools)
+- Added separate **"Allow AI apps to make changes"** toggle (`mcp_write_enabled`, default OFF) with confirmation sheet in **Settings > AI Apps (MCP)**.
+- Added `MCPWriteIPC` (in `DevDockReadKit`) and `MCPWriteSocketServer` (in `DevDockCore`) using an owner-only (`0600`) local Unix domain socket at `~/Library/Application Support/DevDock/devdock-mcp.sock` with `getpeereid` same-user verification so the running DevDock app remains the single writer to SQLite.
+- Added 3 non-read-only, non-destructive write tools (never exposes delete tools): `open_project`, `add_note`, and `toggle_checklist_item` (stale-edit protected via `<line>:<sha256_prefix8>`).
+- Updated `scripts/verify-mcp-stdio.sh` to validate all 9 tools (6 read-only, 3 write, 0 delete) and updated `docs/mcp-tools.md` and `web/src/app/privacy/page.tsx`.
+
 ### Added (macOS — Phase 2 AI Apps / MCP Settings & Connect UI)
 - Committed `Package.resolved` for reproducible SwiftPM builds and added FIPS 180-4 multi-block SHA-256 test vectors.
 - Added `MCPActivityLog` in `DevDockReadKit` (`~/Library/Application Support/DevDock/mcp-activity.log`, JSON Lines, mode `0600`, `O_APPEND` single-write, rotation at 512 KB keeping newest ~500 lines, tolerant reader). `devdock-mcp` logs every `tools/call` best-effort with timestamp, client name/version, tool, outcome (`ok`/`disabled`/`error`), and optional `resultCount` — never arguments, queries, note contents, paths, or stored error text.

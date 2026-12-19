@@ -82,7 +82,11 @@ export default async function PrivacyPage() {
             </p>
             <p>
               You can turn MCP access off at any time in Settings; it takes effect on the next
-              request. Tool calls are recorded locally in{" "}
+              request. A separate opt-in switch (<em>Allow AI apps to make changes</em>, also off by
+              default) enables three non-destructive write tools—opening a project in your IDE,
+              adding a note, and toggling a checklist item—routed through the running DevDock app
+              over a local same-user Unix socket (permissions <code>0600</code>). Delete tools are
+              never exposed. Tool calls are recorded locally in{" "}
               <code>~/Library/Application Support/DevDock/mcp-activity.log</code> (permissions{" "}
               <code>0600</code>) with timestamp, client name, tool name, outcome, and result count
               only—never note content, search queries, or paths—and can be cleared anytime with{" "}

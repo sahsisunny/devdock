@@ -7,7 +7,9 @@ struct AIMCPSettingsSection: View {
     let store: DevDockStore
 
     @State private var isReadEnabled = false
+    @State private var isWriteEnabled = false
     @State private var showEnableConfirmSheet = false
+    @State private var showWriteEnableConfirmSheet = false
     @State private var symlinkStatus = MCPHelperManager.refreshStableSymlink()
     @State private var selfCheckResult: MCPSelfCheckResult? = nil
     @State private var isRunningSelfCheck = false
@@ -38,6 +40,9 @@ struct AIMCPSettingsSection: View {
         }
         .sheet(isPresented: $showEnableConfirmSheet) {
             enableConfirmationSheet
+        }
+        .sheet(isPresented: $showWriteEnableConfirmSheet) {
+            writeEnableConfirmationSheet
         }
         .sheet(item: Binding(
             get: { pendingPreview.map { PreviewSheetItem(preview: $0) } },
@@ -88,6 +93,46 @@ struct AIMCPSettingsSection: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Divider()
+
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text("Allow AI apps to make changes")
+                                .font(.system(size: 13.5, weight: .medium))
+                            if isWriteEnabled && isReadEnabled {
+                                StatusPill(
+                                    title: MCPWriteServerController.shared.isRunning ? "Socket active" : "Stopped",
+                                    systemImage: MCPWriteServerController.shared.isRunning ? "bolt.circle.fill" : "pause.circle",
+                                    color: MCPWriteServerController.shared.isRunning ? .orange : .secondary
+                                )
+                            }
+                        }
+                        Text("Separate opt-in toggle (default off). Allows opening projects, adding notes, and toggling checklist items through the running DevDock app. No delete tools exist.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Toggle(
+                        "Allow AI apps to make changes",
+                        isOn: Binding(
+                            get: { isWriteEnabled },
+                            set: { newValue in
+                                if newValue {
+                                    showWriteEnableConfirmSheet = true
+                                } else {
+                                    setWriteAccessEnabled(false)
+                                }
+                            }
+                        )
+                    )
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .disabled(!isReadEnabled)
+                    .help("Allow connected AI apps to open projects, add notes, and toggle checklist items")
                 }
 
                 if let unstableMsg = symlinkStatus.locationStatus.unstableMessage {
@@ -414,6 +459,42 @@ struct AIMCPSettingsSection: View {
         .frame(width: 480)
     }
 
+    private var writeEnableConfirmationSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "pencil.and.outline")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.orange)
+                Text("Allow AI apps to make changes?")
+                    .font(.system(size: 16, weight: .semibold))
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                bullet("Enables 3 write tools: open_project (launches a project in your IDE), add_note (creates a new note), and toggle_checklist_item (checks or unchecks an existing checklist item).")
+                bullet("Delete tools are never exposed — AI apps cannot delete projects, notes, or files.")
+                bullet("Changes go through a local Unix domain socket (permissions 0600, same user only) hosted by the running DevDock app so there is a single database writer.")
+                bullet("If DevDock is quit, write calls are rejected. You can turn this switch off at any time; it takes effect immediately.")
+            }
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button("Cancel") {
+                    showWriteEnableConfirmSheet = false
+                }
+                .buttonStyle(DevDockSecondaryButtonStyle())
+                Button("Enable changes") {
+                    setWriteAccessEnabled(true)
+                    showWriteEnableConfirmSheet = false
+                }
+                .buttonStyle(DevDockPrimaryButtonStyle())
+            }
+        }
+        .padding(22)
+        .frame(width: 480)
+    }
+
     private func configPreviewSheet(_ preview: MCPConfigPreview) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(preview.isDisconnect ? "Disconnect \(preview.client.displayName)" : "Connect \(preview.client.displayName)")
@@ -502,7 +583,9 @@ struct AIMCPSettingsSection: View {
     // MARK: - Actions
 
     private func loadAllState() {
-        isReadEnabled = (try? store.database.getSetting(forKey: "mcp_read_enabled")) == "true"
+        isReadEnabled = (try? store.database.getSetting(forKey: ReadOnlyDatabaseReader.consentSettingKey)) == "true"
+        isWriteEnabled = (try? store.database.getSetting(forKey: ReadOnlyDatabaseReader.writeConsentSettingKey)) == "true"
+        MCPWriteServerController.shared.sync(with: store)
         symlinkStatus = MCPHelperManager.refreshStableSymlink()
         refreshClientStates()
         activityEntries = MCPActivityLog.readRecent(limit: 50)
@@ -518,13 +601,27 @@ struct AIMCPSettingsSection: View {
 
     private func setReadAccessEnabled(_ enabled: Bool) {
         do {
-            try store.database.setSetting(enabled ? "true" : "false", forKey: "mcp_read_enabled")
+            try store.database.setSetting(enabled ? "true" : "false", forKey: ReadOnlyDatabaseReader.consentSettingKey)
             isReadEnabled = enabled
+            MCPWriteServerController.shared.sync(with: store)
             actionIsError = false
             actionFeedback = enabled ? "Read-only MCP access enabled." : "MCP access disabled. Takes effect on the next request."
         } catch {
             actionIsError = true
             actionFeedback = "Failed to save MCP setting: \(error.localizedDescription)"
+        }
+    }
+
+    private func setWriteAccessEnabled(_ enabled: Bool) {
+        do {
+            try store.database.setSetting(enabled ? "true" : "false", forKey: ReadOnlyDatabaseReader.writeConsentSettingKey)
+            isWriteEnabled = enabled
+            MCPWriteServerController.shared.sync(with: store)
+            actionIsError = false
+            actionFeedback = enabled ? "MCP write access enabled (socket active while DevDock runs)." : "MCP write access disabled. Takes effect immediately."
+        } catch {
+            actionIsError = true
+            actionFeedback = "Failed to save MCP write setting: \(error.localizedDescription)"
         }
     }
 

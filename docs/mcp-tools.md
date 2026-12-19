@@ -59,6 +59,75 @@ List DevDock profiles (workspaces) with project counts. Archived profiles are ex
   "truncated": true
 }
 ```
+
+---
+
+## Write Tools (Phase 3 — Separate Opt-In Toggle, Default OFF)
+
+Write tools require **both** `mcp_read_enabled = "true"` and `mcp_write_enabled = "true"`, and execute through the running DevDock app over a local same-user Unix domain socket (`~/Library/Application Support/DevDock/devdock-mcp.sock`, mode `0600`). **No delete tools exist.**
+
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+- `idempotentHint: true` for `open_project` and `toggle_checklist_item`; `false` for `add_note`.
+
+### 7. `open_project`
+
+Open a DevDock project in its preferred IDE (or an optional IDE ID / case-insensitive name).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "description": "Project ID." },
+    "ide": { "type": "string", "description": "Optional IDE ID or case-insensitive name." }
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "name", "ide", "openCount", "lastOpenedAt" }`
+
+### 8. `add_note`
+
+Create a new note on a project (max title 200 chars, max body 20,000 chars, max 20 tags).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": { "type": "string", "description": "Target project ID." },
+    "title": { "type": "string", "description": "Note title (max 200 characters)." },
+    "body": { "type": "string", "description": "Note body content (Markdown; max 20,000 characters)." },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional tags (max 20)." }
+  },
+  "required": ["projectId", "title", "body"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "projectId", "title", "tags", "updatedAt" }`
+
+### 9. `toggle_checklist_item`
+
+Set a checklist item to an explicit `done` boolean using its stable `itemId` (`"<line>:<sha256_prefix8>"` from `get_project_notes`). Rejects stale edits if the line content changed.
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "noteId": { "type": "string", "description": "Note ID." },
+    "itemId": { "type": "string", "description": "Checklist item ID ('<line>:<8 hex>')." },
+    "done": { "type": "boolean", "description": "Desired completion state." }
+  },
+  "required": ["noteId", "itemId", "done"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "noteId", "itemId", "text", "done", "updatedAt", "redacted"? }`
 (`redacted` and `truncated` are omitted when not applicable.)
 
 ---
@@ -137,6 +206,75 @@ List DevDock projects with optional filters and pagination. `profile`, `status`,
   "truncated": true
 }
 ```
+
+---
+
+## Write Tools (Phase 3 — Separate Opt-In Toggle, Default OFF)
+
+Write tools require **both** `mcp_read_enabled = "true"` and `mcp_write_enabled = "true"`, and execute through the running DevDock app over a local same-user Unix domain socket (`~/Library/Application Support/DevDock/devdock-mcp.sock`, mode `0600`). **No delete tools exist.**
+
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+- `idempotentHint: true` for `open_project` and `toggle_checklist_item`; `false` for `add_note`.
+
+### 7. `open_project`
+
+Open a DevDock project in its preferred IDE (or an optional IDE ID / case-insensitive name).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "description": "Project ID." },
+    "ide": { "type": "string", "description": "Optional IDE ID or case-insensitive name." }
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "name", "ide", "openCount", "lastOpenedAt" }`
+
+### 8. `add_note`
+
+Create a new note on a project (max title 200 chars, max body 20,000 chars, max 20 tags).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": { "type": "string", "description": "Target project ID." },
+    "title": { "type": "string", "description": "Note title (max 200 characters)." },
+    "body": { "type": "string", "description": "Note body content (Markdown; max 20,000 characters)." },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional tags (max 20)." }
+  },
+  "required": ["projectId", "title", "body"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "projectId", "title", "tags", "updatedAt" }`
+
+### 9. `toggle_checklist_item`
+
+Set a checklist item to an explicit `done` boolean using its stable `itemId` (`"<line>:<sha256_prefix8>"` from `get_project_notes`). Rejects stale edits if the line content changed.
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "noteId": { "type": "string", "description": "Note ID." },
+    "itemId": { "type": "string", "description": "Checklist item ID ('<line>:<8 hex>')." },
+    "done": { "type": "boolean", "description": "Desired completion state." }
+  },
+  "required": ["noteId", "itemId", "done"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "noteId", "itemId", "text", "done", "updatedAt", "redacted"? }`
 
 ---
 
@@ -283,6 +421,144 @@ Checklist item ID format: `"<zero-based line index>:<first 8 lowercase hex chars
 
 ---
 
+## Write Tools (Phase 3 — Separate Opt-In Toggle, Default OFF)
+
+Write tools require **both** `mcp_read_enabled = "true"` and `mcp_write_enabled = "true"`, and execute through the running DevDock app over a local same-user Unix domain socket (`~/Library/Application Support/DevDock/devdock-mcp.sock`, mode `0600`). **No delete tools exist.**
+
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+- `idempotentHint: true` for `open_project` and `toggle_checklist_item`; `false` for `add_note`.
+
+### 7. `open_project`
+
+Open a DevDock project in its preferred IDE (or an optional IDE ID / case-insensitive name).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "description": "Project ID." },
+    "ide": { "type": "string", "description": "Optional IDE ID or case-insensitive name." }
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "name", "ide", "openCount", "lastOpenedAt" }`
+
+### 8. `add_note`
+
+Create a new note on a project (max title 200 chars, max body 20,000 chars, max 20 tags).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": { "type": "string", "description": "Target project ID." },
+    "title": { "type": "string", "description": "Note title (max 200 characters)." },
+    "body": { "type": "string", "description": "Note body content (Markdown; max 20,000 characters)." },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional tags (max 20)." }
+  },
+  "required": ["projectId", "title", "body"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "projectId", "title", "tags", "updatedAt" }`
+
+### 9. `toggle_checklist_item`
+
+Set a checklist item to an explicit `done` boolean using its stable `itemId` (`"<line>:<sha256_prefix8>"` from `get_project_notes`). Rejects stale edits if the line content changed.
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "noteId": { "type": "string", "description": "Note ID." },
+    "itemId": { "type": "string", "description": "Checklist item ID ('<line>:<8 hex>')." },
+    "done": { "type": "boolean", "description": "Desired completion state." }
+  },
+  "required": ["noteId", "itemId", "done"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "noteId", "itemId", "text", "done", "updatedAt", "redacted"? }`
+
+---
+
+## Write Tools (Phase 3 — Separate Opt-In Toggle, Default OFF)
+
+Write tools require **both** `mcp_read_enabled = "true"` and `mcp_write_enabled = "true"`, and execute through the running DevDock app over a local same-user Unix domain socket (`~/Library/Application Support/DevDock/devdock-mcp.sock`, mode `0600`). **No delete tools exist.**
+
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+- `idempotentHint: true` for `open_project` and `toggle_checklist_item`; `false` for `add_note`.
+
+### 7. `open_project`
+
+Open a DevDock project in its preferred IDE (or an optional IDE ID / case-insensitive name).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "description": "Project ID." },
+    "ide": { "type": "string", "description": "Optional IDE ID or case-insensitive name." }
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "name", "ide", "openCount", "lastOpenedAt" }`
+
+### 8. `add_note`
+
+Create a new note on a project (max title 200 chars, max body 20,000 chars, max 20 tags).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": { "type": "string", "description": "Target project ID." },
+    "title": { "type": "string", "description": "Note title (max 200 characters)." },
+    "body": { "type": "string", "description": "Note body content (Markdown; max 20,000 characters)." },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional tags (max 20)." }
+  },
+  "required": ["projectId", "title", "body"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "projectId", "title", "tags", "updatedAt" }`
+
+### 9. `toggle_checklist_item`
+
+Set a checklist item to an explicit `done` boolean using its stable `itemId` (`"<line>:<sha256_prefix8>"` from `get_project_notes`). Rejects stale edits if the line content changed.
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "noteId": { "type": "string", "description": "Note ID." },
+    "itemId": { "type": "string", "description": "Checklist item ID ('<line>:<8 hex>')." },
+    "done": { "type": "boolean", "description": "Desired completion state." }
+  },
+  "required": ["noteId", "itemId", "done"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "noteId", "itemId", "text", "done", "updatedAt", "redacted"? }`
+
+---
+
 ### 5. `search`
 
 Search across project names/descriptions/tags, note titles/content/tags, and link titles/URLs/descriptions using parameterized SQL `LIKE` with escaped wildcards (`%`, `_`, `\`).
@@ -325,6 +601,75 @@ Search across project names/descriptions/tags, note titles/content/tags, and lin
   "truncated": true
 }
 ```
+
+---
+
+## Write Tools (Phase 3 — Separate Opt-In Toggle, Default OFF)
+
+Write tools require **both** `mcp_read_enabled = "true"` and `mcp_write_enabled = "true"`, and execute through the running DevDock app over a local same-user Unix domain socket (`~/Library/Application Support/DevDock/devdock-mcp.sock`, mode `0600`). **No delete tools exist.**
+
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+- `idempotentHint: true` for `open_project` and `toggle_checklist_item`; `false` for `add_note`.
+
+### 7. `open_project`
+
+Open a DevDock project in its preferred IDE (or an optional IDE ID / case-insensitive name).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "description": "Project ID." },
+    "ide": { "type": "string", "description": "Optional IDE ID or case-insensitive name." }
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "name", "ide", "openCount", "lastOpenedAt" }`
+
+### 8. `add_note`
+
+Create a new note on a project (max title 200 chars, max body 20,000 chars, max 20 tags).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": { "type": "string", "description": "Target project ID." },
+    "title": { "type": "string", "description": "Note title (max 200 characters)." },
+    "body": { "type": "string", "description": "Note body content (Markdown; max 20,000 characters)." },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional tags (max 20)." }
+  },
+  "required": ["projectId", "title", "body"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "projectId", "title", "tags", "updatedAt" }`
+
+### 9. `toggle_checklist_item`
+
+Set a checklist item to an explicit `done` boolean using its stable `itemId` (`"<line>:<sha256_prefix8>"` from `get_project_notes`). Rejects stale edits if the line content changed.
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "noteId": { "type": "string", "description": "Note ID." },
+    "itemId": { "type": "string", "description": "Checklist item ID ('<line>:<8 hex>')." },
+    "done": { "type": "boolean", "description": "Desired completion state." }
+  },
+  "required": ["noteId", "itemId", "done"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "noteId", "itemId", "text", "done", "updatedAt", "redacted"? }`
 (`type` is one of `"project"`, `"note"`, or `"link"`.)
 
 ---
@@ -376,3 +721,72 @@ Return most-opened and recently-opened projects derived from `projects.open_coun
   "truncated": true
 }
 ```
+
+---
+
+## Write Tools (Phase 3 — Separate Opt-In Toggle, Default OFF)
+
+Write tools require **both** `mcp_read_enabled = "true"` and `mcp_write_enabled = "true"`, and execute through the running DevDock app over a local same-user Unix domain socket (`~/Library/Application Support/DevDock/devdock-mcp.sock`, mode `0600`). **No delete tools exist.**
+
+- Annotations: `readOnlyHint: false`, `destructiveHint: false`, `openWorldHint: false`.
+- `idempotentHint: true` for `open_project` and `toggle_checklist_item`; `false` for `add_note`.
+
+### 7. `open_project`
+
+Open a DevDock project in its preferred IDE (or an optional IDE ID / case-insensitive name).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "description": "Project ID." },
+    "ide": { "type": "string", "description": "Optional IDE ID or case-insensitive name." }
+  },
+  "required": ["id"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "name", "ide", "openCount", "lastOpenedAt" }`
+
+### 8. `add_note`
+
+Create a new note on a project (max title 200 chars, max body 20,000 chars, max 20 tags).
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "projectId": { "type": "string", "description": "Target project ID." },
+    "title": { "type": "string", "description": "Note title (max 200 characters)." },
+    "body": { "type": "string", "description": "Note body content (Markdown; max 20,000 characters)." },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "Optional tags (max 20)." }
+  },
+  "required": ["projectId", "title", "body"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "id", "projectId", "title", "tags", "updatedAt" }`
+
+### 9. `toggle_checklist_item`
+
+Set a checklist item to an explicit `done` boolean using its stable `itemId` (`"<line>:<sha256_prefix8>"` from `get_project_notes`). Rejects stale edits if the line content changed.
+
+**Input Schema**
+```json
+{
+  "type": "object",
+  "properties": {
+    "noteId": { "type": "string", "description": "Note ID." },
+    "itemId": { "type": "string", "description": "Checklist item ID ('<line>:<8 hex>')." },
+    "done": { "type": "boolean", "description": "Desired completion state." }
+  },
+  "required": ["noteId", "itemId", "done"],
+  "additionalProperties": false
+}
+```
+
+**Output**: `{ "noteId", "itemId", "text", "done", "updatedAt", "redacted"? }`

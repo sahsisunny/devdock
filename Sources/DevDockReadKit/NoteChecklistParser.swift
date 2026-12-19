@@ -133,6 +133,51 @@ public enum NoteChecklistParser {
         return "\(line):\(digest.prefix(8))"
     }
 
+    public enum ChecklistUpdateResult: Equatable, Sendable {
+        case updated(content: String, text: String, done: Bool)
+        case invalidItemID
+        case lineNotChecklist
+        case staleItem
+    }
+
+    /// Sets a checklist item identified by `"<line>:<sha256_prefix8>"` to an explicit `done` state.
+    /// Rejects stale edits when the line content no longer hashes to the provided prefix.
+    public static func settingChecklistItem(id itemID: String, done: Bool, in content: String) -> ChecklistUpdateResult {
+        let parts = itemID.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2,
+              let lineIndex = Int(parts[0]),
+              lineIndex >= 0 else {
+            return .invalidItemID
+        }
+        let expectedHash = String(parts[1]).lowercased()
+        guard expectedHash.count == 8,
+              expectedHash.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }) else {
+            return .invalidItemID
+        }
+
+        var lines = content.components(separatedBy: "\n")
+        guard lines.indices.contains(lineIndex),
+              let match = matchChecklistLine(lines[lineIndex]) else {
+            return .lineNotChecklist
+        }
+
+        let hasTrailingCR = match.label.hasSuffix("\r")
+        let cleanText = hasTrailingCR ? String(match.label.dropLast()) : match.label
+        let actualHash = String(sha256Hex(Data(cleanText.utf8)).prefix(8))
+        guard actualHash == expectedHash else {
+            return .staleItem
+        }
+
+        let marker = done ? "- [x]" : "- [ ]"
+        let suffixCR = hasTrailingCR ? "\r" : ""
+        if cleanText.isEmpty {
+            lines[lineIndex] = "\(match.leadingWhitespace)\(marker)\(suffixCR)"
+        } else {
+            lines[lineIndex] = "\(match.leadingWhitespace)\(marker) \(cleanText)\(suffixCR)"
+        }
+        return .updated(content: lines.joined(separator: "\n"), text: cleanText, done: done)
+    }
+
     private static func matchChecklistLine(_ line: String) -> ChecklistMatch? {
         let leadingWhitespace = String(line.prefix { $0 == " " || $0 == "\t" })
         let trimmed = String(line.dropFirst(leadingWhitespace.count))

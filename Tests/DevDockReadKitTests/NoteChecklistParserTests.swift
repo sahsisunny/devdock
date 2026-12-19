@@ -128,4 +128,37 @@ struct NoteChecklistParserTests {
         #expect(openOnly.count == 1)
         #expect(openOnly[0].text == "Ship v1.2")
     }
+
+    @Test("settingChecklistItem sets explicit done state and rejects stale/invalid IDs")
+    func testSettingChecklistItem() {
+        let content = "Header\n- [ ] Build app\n- [X] Tag release"
+        let items = NoteChecklistParser.parseChecklistItems(in: content)
+        let firstID = items[0].id
+        let secondID = items[1].id
+
+        // Mark first item done
+        let r1 = NoteChecklistParser.settingChecklistItem(id: firstID, done: true, in: content)
+        #expect(r1 == .updated(content: "Header\n- [x] Build app\n- [X] Tag release", text: "Build app", done: true))
+
+        // Idempotent when already done
+        if case .updated(let c1, _, _) = r1 {
+            let r2 = NoteChecklistParser.settingChecklistItem(id: firstID, done: true, in: c1)
+            #expect(r2 == .updated(content: c1, text: "Build app", done: true))
+        }
+
+        // Uncheck uppercase [X] item
+        let r3 = NoteChecklistParser.settingChecklistItem(id: secondID, done: false, in: content)
+        #expect(r3 == .updated(content: "Header\n- [ ] Build app\n- [ ] Tag release", text: "Tag release", done: false))
+
+        // Stale hash rejected when line text changed
+        #expect(NoteChecklistParser.settingChecklistItem(id: firstID, done: true, in: "Header\n- [ ] Build app v2\n- [X] Tag release") == .staleItem)
+
+        // Non-checklist line rejected
+        #expect(NoteChecklistParser.settingChecklistItem(id: "0:00000000", done: true, in: content) == .lineNotChecklist)
+
+        // Malformed IDs rejected
+        #expect(NoteChecklistParser.settingChecklistItem(id: "bad-id", done: true, in: content) == .invalidItemID)
+        #expect(NoteChecklistParser.settingChecklistItem(id: "1:ZZZZZZZZ", done: true, in: content) == .invalidItemID)
+        #expect(NoteChecklistParser.settingChecklistItem(id: "-1:12345678", done: true, in: content) == .invalidItemID)
+    }
 }
