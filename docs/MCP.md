@@ -110,7 +110,7 @@ See [docs/mcp-tools.md](mcp-tools.md) for full JSON schemas and response shapes.
 - **"DevDock database is temporarily locked..."**
   A writer held an exclusive lock past the 5-second `busy_timeout`. Retry after the operation finishes.
 - **macOS Gatekeeper / quarantine blocks the helper**
-  Current DevDock macOS releases are **ad-hoc signed** (not notarized). If you downloaded the DMG and macOS blocks `devdock-mcp` with a quarantine/developer warning, remove the quarantine attribute on the installed app bundle (only do this if you downloaded DevDock from the official GitHub Releases page and verified `SHA256SUMS.txt`):
+  Current DevDock macOS releases are **ad-hoc signed** (not notarized). If you downloaded the DMG and macOS blocks `devdock-mcp` with a quarantine/developer warning, removing the quarantine attribute on the installed app bundle is **expected to work, not yet tested on a clean Mac** (only do this if you downloaded DevDock from the official GitHub Releases page and verified `SHA256SUMS.txt`):
   ```bash
   xattr -dr com.apple.quarantine /Applications/DevDock.app
   ```

@@ -101,9 +101,15 @@ struct NoteChecklistParserTests {
 
     @Test("SHA-256 hex matches known vectors and checklist IDs are stable")
     func testChecklistIDStability() {
-        // Known FIPS 180-4 SHA-256 vectors
+        // Known FIPS 180-4 SHA-256 vectors (empty, single-block, and multi-block > 64 bytes)
         #expect(NoteChecklistParser.sha256Hex(Data("".utf8)) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
         #expect(NoteChecklistParser.sha256Hex(Data("abc".utf8)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        // FIPS 180-4 896-bit (two-block) vector
+        let twoBlock = "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
+        #expect(NoteChecklistParser.sha256Hex(Data(twoBlock.utf8)) == "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1")
+        // Boundary 56-byte input (triggers extra padding block)
+        let boundary56 = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+        #expect(NoteChecklistParser.sha256Hex(Data(boundary56.utf8)) == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
 
         let content = "Intro\n- [ ] Ship v1.2\n- [x] Write docs"
         let first = NoteChecklistParser.parseChecklistItems(in: content)
