@@ -20,5 +20,6 @@ jobs:
         run: |
           swift build
           swift test
-          chmod +x scripts/verify-mcp-stdio.sh
+          chmod +x scripts/verify-mcp-stdio.sh scripts/verify-mcp-offline.sh
           ./scripts/verify-mcp-stdio.sh "$(swift build --show-bin-path)/devdock-mcp"
+          ./scripts/verify-mcp-offline.sh "$(swift build --show-bin-path)/devdock-mcp"

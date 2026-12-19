@@ -99,7 +99,9 @@ jobs:
           [[ "$ARCHS" == "$HELPER_ARCHS" ]] || { echo "::error::devdock-mcp arch mismatch"; exit 1; }
           [[ "$ARCHS" == *x86_64* ]] || echo "::warning::x86_64 slice missing"
           "$HELPER" --version
+          chmod +x scripts/verify-mcp-stdio.sh scripts/verify-mcp-offline.sh
           ./scripts/verify-mcp-stdio.sh "$HELPER"
+          ./scripts/verify-mcp-offline.sh "$HELPER"
 
       - name: Package DMG & ZIP
         run: |
