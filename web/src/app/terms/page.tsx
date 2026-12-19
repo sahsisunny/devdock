@@ -9,6 +9,13 @@ export const metadata: Metadata = {
   description:
     "DevDock Terms of Use, open-source acknowledgments, and system permissions disclosure.",
   alternates: { canonical: "/terms" },
+  openGraph: {
+    title: "DevDock Terms & Licenses",
+    description:
+      "Terms of use, system permissions disclosure, and open-source acknowledgments for DevDock.",
+    url: "/terms",
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "DevDock Terms & Licenses" }],
+  },
 };
 
 export default async function TermsPage() {

@@ -15,7 +15,6 @@ import {
   Lock,
   ShieldCheck,
   Sparkles,
-  Terminal,
 } from "lucide-react";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { InteractiveWorkbench } from "@/components/InteractiveWorkbench";
@@ -79,7 +78,7 @@ const PILLARS = [
     points: [
       "macOS Menu Bar Status Widget with deduplicated sections",
       "Windows & Linux OS System Tray quick launcher",
-      "One-click Open in IDE, Repository & Landing Page actions",
+      "One-click IDE icon, GitHub repo & Web landing page actions",
     ],
     href: "#download",
     linkLabel: "Download v1.1.3",
@@ -124,6 +123,12 @@ const PLATFORM_COMPARISON = [
     manual: "Manual entry",
   },
   {
+    feature: "Standalone .app Shortcuts",
+    macos: "One-click desktop launcher apps",
+    electron: "OS System Tray Launcher",
+    manual: "Manual scripts",
+  },
+  {
     feature: "Telemetry & Cloud Lock-In",
     macos: "Zero telemetry · $0",
     electron: "Zero telemetry · $0",
@@ -136,7 +141,7 @@ const FEATURES = [
     icon: FolderKanban,
     title: "Streamlined 5-Tab Command Center",
     description:
-      "Clean Overview, Notes, Deployments, Links & Resources, and Settings tabs—with dedicated Open in IDE, Repository, and Landing Page quick actions.",
+      "Clean Overview, Notes, Deployments, Links & Resources, and Settings tabs—with Group by Category, Default/Compact/List card layouts, and dedicated IDE, GitHub, and Web quick actions.",
   },
   {
     icon: Sparkles,
@@ -148,13 +153,13 @@ const FEATURES = [
     icon: Laptop,
     title: "Smart Cross-Platform IDE Launcher",
     description:
-      "Auto-detects Antigravity IDE, Cursor, VS Code, Zed, WebStorm, IntelliJ IDEA, Android Studio, Xcode (macOS), and custom editors across macOS, Windows, and Linux.",
+      "Auto-detects Antigravity IDE, Cursor, VS Code, Zed, WebStorm, IntelliJ IDEA, Android Studio, Xcode (macOS), and custom editors. On macOS, create standalone .app shortcuts for any project.",
   },
   {
     icon: HardDrive,
     title: "Unified Organization & Portable Backups",
     description:
-      "Keep profile folders tidy under one root directory, customize Categories & Lifecycle Statuses, and export or restore full local backups anytime.",
+      "Keep profile folders tidy under one root directory, customize Categories & Lifecycle Statuses with preset packs, and export or restore full local backups anytime.",
   },
 ];
 
@@ -169,7 +174,7 @@ const FAQS = [
   },
   {
     q: "How do the macOS Menu Bar Status Widget and System Tray launchers work?",
-    a: "On macOS, DevDock places an interactive Status Widget in your top-right Menu Bar with deduplicated Selected Projects, Most Opened, Favorites, Recently Opened, Pinned Notes, and three direct actions per project: Open in IDE, Open Repository, and Open Landing Page. On Windows and Linux, DevDock creates a matching System Tray launcher.",
+    a: "On macOS, DevDock places an interactive Status Widget in your top-right Menu Bar with deduplicated Selected Projects, Most Opened, Favorites, Recently Opened, Pinned Notes, and three direct icon actions per project: your actual IDE icon, GitHub repository icon, and Web landing page icon. On Windows and Linux, DevDock creates a matching System Tray launcher.",
   },
   {
     q: "What is the difference between the macOS and Windows / Linux editions?",
@@ -188,6 +193,13 @@ export default async function HomePage() {
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "WebSite",
+        name: "DevDock",
+        url: SITE_URL,
+        description:
+          "Developer Workspace & Project Command Center for macOS, Windows, and Linux.",
+      },
+      {
         "@type": "SoftwareApplication",
         name: "DevDock",
         applicationCategory: "DeveloperApplication",
@@ -195,9 +207,20 @@ export default async function HomePage() {
         softwareVersion: release.version,
         url: SITE_URL,
         downloadUrl: release.dmgUrl,
+        image: `${SITE_URL}/og-image.png`,
         screenshot: `${SITE_URL}/screenshots/devdock-overview.png`,
         description:
           "Local-first Developer Workspace & Project Command Center for macOS (Swift 6 & SwiftUI), Windows, and Linux.",
+        featureList: [
+          "Profiles & .code-workspace manifest support",
+          "5-tab Project Command Center with Group by Category and layout modes",
+          "Interactive multi-note workspace with clickable checklists and pinning",
+          "Live GitHub Actions workflow runs and smart deployment store suggestions",
+          "Menu Bar Status Widget (macOS) & System Tray quick launcher (Windows/Linux)",
+          "Multi-account GitHub switching via PAT or gh CLI",
+          "Smart cross-platform IDE launcher and macOS standalone .app shortcuts",
+          "On-device Apple Intelligence suggestions and briefs (macOS)",
+        ],
         offers: {
           "@type": "Offer",
           price: "0",

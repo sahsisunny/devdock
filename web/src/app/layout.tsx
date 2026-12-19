@@ -27,21 +27,28 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  applicationName: "DevDock",
+  category: "Developer Tools",
   title: {
     default: "DevDock — Developer Workspace & Project Command Center for macOS, Windows & Linux",
     template: "%s | DevDock",
   },
   description:
-    "Local-first developer workspace organizer. Native Swift 6 & SwiftUI on macOS with on-device Apple Intelligence, plus cross-platform Electron builds for Windows and Linux.",
+    "Organize local projects, .code-workspace files, multi-account GitHub repos, GitHub Actions, interactive notes, and IDEs into clean Profiles. Local-first Swift 6 app on macOS with Menu Bar Status Widget and Apple Intelligence, plus Windows & Linux builds.",
   keywords: [
     "DevDock",
     "developer workspace manager",
+    "project command center",
     "macOS developer tool",
+    "macOS menu bar project launcher",
     "Linux project launcher",
     "Windows project manager",
     "code-workspace manager",
     "multi-account GitHub switcher",
+    "GitHub Actions desktop viewer",
     "IDE launcher",
+    "Apple Intelligence developer tool",
+    "local-first developer app",
     "Sunny Sahsi",
   ],
   authors: [{ name: "Sunny Sahsi", url: REPO_LINKS.developerSite }],
@@ -66,22 +73,31 @@ export const metadata: Metadata = {
     siteName: "DevDock",
     title: "DevDock — Developer Workspace & Project Command Center",
     description:
-      "Organize local projects, .code-workspace files, GitHub accounts, and IDEs into clean Profiles across macOS, Windows, and Linux.",
+      "Organize local projects, .code-workspace files, GitHub accounts, GitHub Actions, interactive notes, and IDEs into clean Profiles across macOS, Windows, and Linux.",
     images: [
       {
-        url: "/screenshots/devdock-overview.png",
-        width: 1440,
-        height: 900,
-        alt: "DevDock Workspace Overview",
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        type: "image/png",
+        alt: "DevDock — Developer Workspace & Project Command Center for macOS, Windows & Linux",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
+    creator: "@sahsisunny",
     title: "DevDock — Developer Workspace & Project Command Center",
     description:
-      "Native macOS (Swift) + cross-platform Windows & Linux desktop app for organizing local projects, .code-workspace files, GitHub accounts, and IDEs.",
-    images: ["/screenshots/devdock-overview.png"],
+      "Local-first macOS (Swift 6) + Windows & Linux desktop app for organizing projects, .code-workspace files, GitHub accounts, Actions, notes, and IDEs.",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "DevDock — Developer Workspace & Project Command Center for macOS, Windows & Linux",
+      },
+    ],
   },
   robots: {
     index: true,

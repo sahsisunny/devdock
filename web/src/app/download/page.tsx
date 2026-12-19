@@ -10,8 +10,22 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Download DevDock for macOS, Windows & Linux",
   description:
-    "Download DevDock for macOS (native Swift DMG/ZIP), Windows (.exe installer, portable & MSI), and Linux (AppImage, .deb, .rpm, .pacman, .tar.gz).",
+    "Download DevDock for macOS (native Swift 6 DMG/ZIP), Windows (.exe installer, portable, MSI & ZIP), and Linux (AppImage, .deb, .rpm, .pacman, .tar.gz).",
   alternates: { canonical: "/download" },
+  openGraph: {
+    title: "Download DevDock for macOS, Windows & Linux",
+    description:
+      "Install DevDock natively on macOS (Swift 6) or download cross-platform Windows and Linux builds with SHA-256 verification.",
+    url: "/download",
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "Download DevDock" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Download DevDock for macOS, Windows & Linux",
+    description:
+      "Install DevDock natively on macOS (Swift 6) or download cross-platform Windows and Linux builds.",
+    images: ["/og-image.png"],
+  },
 };
 
 export default async function DownloadPage() {

@@ -9,6 +9,13 @@ export const metadata: Metadata = {
   description:
     "DevDock Privacy Policy: zero telemetry, local-only metadata storage, secure local credential handling, and on-device Apple Intelligence on macOS.",
   alternates: { canonical: "/privacy" },
+  openGraph: {
+    title: "DevDock Privacy Policy",
+    description:
+      "Zero telemetry, local-first storage, Keychain-secured credentials, and on-device Apple Intelligence.",
+    url: "/privacy",
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "DevDock Privacy Policy" }],
+  },
 };
 
 export default async function PrivacyPage() {

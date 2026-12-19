@@ -6,17 +6,58 @@ import {
   CheckCircle2,
   CheckSquare,
   Cloud,
+  Code2,
   FileText,
   Flame,
   GitBranch,
   Globe,
   LayoutGrid,
   Pin,
-  Play,
   Sparkles,
   Square,
   Terminal,
 } from "lucide-react";
+
+function GitHubIcon({ size = 13 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+    </svg>
+  );
+}
+
+function IdeBadgeIcon({ ide, size = 14 }: { ide: string; size?: number }) {
+  const palette: Record<string, { bg: string; color: string }> = {
+    "Antigravity IDE": { bg: "rgba(37, 99, 235, 0.16)", color: "#60a5fa" },
+    Cursor: { bg: "rgba(139, 92, 246, 0.16)", color: "#a78bfa" },
+    "VS Code": { bg: "rgba(14, 165, 233, 0.16)", color: "#38bdf8" },
+  };
+  const style = palette[ide] ?? { bg: "var(--accent-soft)", color: "var(--accent)" };
+  return (
+    <span
+      title={`Open in ${ide}`}
+      aria-hidden="true"
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: size + 6,
+        height: size + 6,
+        borderRadius: "6px",
+        background: style.bg,
+        color: style.color,
+      }}
+    >
+      <Code2 size={size - 1} />
+    </span>
+  );
+}
 
 type WorkbenchTab = "overview" | "notes" | "deployments" | "widgets";
 type ProfileKey = "personal" | "office" | "freelance";
@@ -236,7 +277,7 @@ export function InteractiveWorkbench() {
                 Landing Page
               </span>
               <span className="btn btn-secondary btn-sm" style={{ cursor: "default" }}>
-                <GitBranch size={13} aria-hidden="true" />
+                <GitHubIcon size={13} />
                 Repository
               </span>
               <span className="btn btn-secondary btn-sm" style={{ cursor: "default" }}>
@@ -244,7 +285,7 @@ export function InteractiveWorkbench() {
                 Terminal
               </span>
               <span className="btn btn-primary btn-sm" style={{ cursor: "default" }}>
-                <Play size={12} aria-hidden="true" />
+                <Code2 size={13} aria-hidden="true" />
                 Open in {active.ide}
               </span>
             </div>
@@ -438,17 +479,82 @@ export function InteractiveWorkbench() {
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      padding: "0.45rem 0.7rem",
-                      borderRadius: "8px",
+                      gap: "0.5rem",
+                      padding: "0.5rem 0.7rem",
+                      borderRadius: "10px",
                       background: "var(--surface-elevated)",
+                      border: "1px solid var(--border)",
                       fontSize: "0.8rem",
                       fontWeight: 600,
                     }}
                   >
-                    <span>{active.project}</span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", color: "var(--accent)" }}>
-                      <Flame size={12} aria-hidden="true" />
-                      {active.opens}×
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {active.project}
+                    </span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", flexShrink: 0 }}>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "0.2rem",
+                          fontSize: "0.7rem",
+                          color: "var(--text-muted)",
+                          marginRight: "0.15rem",
+                        }}
+                      >
+                        <Flame size={11} style={{ color: "var(--accent)" }} aria-hidden="true" />
+                        {active.opens}×
+                      </span>
+                      <span
+                        title={`Open in ${active.ide}`}
+                        aria-label={`Open in ${active.ide}`}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 24,
+                          height: 24,
+                          borderRadius: "999px",
+                          border: "1px solid var(--border)",
+                          background: "var(--surface)",
+                        }}
+                      >
+                        <IdeBadgeIcon ide={active.ide} size={12} />
+                      </span>
+                      <span
+                        title="Open Repository on GitHub"
+                        aria-label="Open Repository on GitHub"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 24,
+                          height: 24,
+                          borderRadius: "999px",
+                          border: "1px solid var(--border)",
+                          background: "var(--surface)",
+                          color: "var(--text)",
+                        }}
+                      >
+                        <GitHubIcon size={12} />
+                      </span>
+                      <span
+                        title="Open Landing Page"
+                        aria-label="Open Landing Page"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 24,
+                          height: 24,
+                          borderRadius: "999px",
+                          border: "1px solid var(--border)",
+                          background: "var(--surface)",
+                          color: "var(--text)",
+                        }}
+                      >
+                        <Globe size={12} aria-hidden="true" />
+                      </span>
                     </span>
                   </div>
                   <div
@@ -470,10 +576,10 @@ export function InteractiveWorkbench() {
                   Menu Bar &amp; System Tray Launcher
                 </div>
                 <p style={{ fontSize: "0.78rem", marginBottom: "0.6rem" }}>
-                  One-click Open in IDE, Open Repository, and Open Landing Page actions with deduplicated sections and Pinned Notes.
+                  Each project row gives instant access with its actual IDE icon, GitHub repository icon, and Web landing page icon—plus deduplicated sections and Pinned Notes.
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                  {["Open in IDE", "Open Repository", "Open Landing Page", "Pinned Notes"].map((badge) => (
+                  {["Actual IDE Icon", "GitHub Repo", "Web Landing Page", "Pinned Notes"].map((badge) => (
                     <span key={badge} className="version-pill">
                       {badge}
                     </span>
