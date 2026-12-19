@@ -58,6 +58,7 @@ public final class DatabaseManager: @unchecked Sendable {
             throw DatabaseError.openFailed(msg)
         }
         self.db = handle
+        try execute("PRAGMA busy_timeout = 5000;")
         try execute("PRAGMA foreign_keys = ON;")
         try execute("PRAGMA journal_mode = WAL;")
     }

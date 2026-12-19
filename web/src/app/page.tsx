@@ -161,7 +161,11 @@ const FEATURES = [
 const FAQS = [
   {
     q: "Does DevDock upload my code or send telemetry?",
-    a: "No. DevDock has zero telemetry, zero analytics, and zero third-party tracking SDKs. All workspace metadata is stored locally on your machine.",
+    a: "No. DevDock itself has zero telemetry, zero analytics, and zero third-party tracking SDKs. All workspace metadata is stored locally on your machine. If you optionally enable AI Apps (MCP) on macOS, DevDock still sends nothing itself, though cloud AI apps you connect may send results they request to their own servers (use a local model like LM Studio to stay fully offline).",
+  },
+  {
+    q: "Can AI apps access my DevDock data?",
+    a: "Only if you explicitly turn on the optional, read-only MCP integration in Settings > AI Apps (MCP) on macOS. It is off by default, never exposes tokens or Keychain credentials, records tool-call metadata (no note content or queries) in a local 0600 activity log you can clear anytime, and takes effect immediately when turned off.",
   },
   {
     q: "Will deleting a project in DevDock delete my files on disk?",

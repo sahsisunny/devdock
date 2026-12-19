@@ -17,4 +17,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build & Run Swift Tests
-        run: swift test
+        run: |
+          swift build
+          swift test
+          swift build -c release
+          REL_BIN_DIR="$(swift build -c release --show-bin-path)"
+          HELPER_HITS="$(strings "${REL_BIN_DIR}/devdock-mcp" | grep -c DEVDOCK_DATA_DIR || true)"
+          APP_HITS="$(strings "${REL_BIN_DIR}/DevDock" | grep -c DEVDOCK_DATA_DIR || true)"
+          echo "DEVDOCK_DATA_DIR strings count: devdock-mcp=${HELPER_HITS}, DevDock=${APP_HITS}"
+          [[ "${HELPER_HITS}" -eq 0 ]] || { echo "::error::DEVDOCK_DATA_DIR leaked into release devdock-mcp"; exit 1; }
+          [[ "${APP_HITS}" -eq 0 ]] || { echo "::error::DEVDOCK_DATA_DIR leaked into release DevDock"; exit 1; }
+          chmod +x scripts/verify-mcp-stdio.sh scripts/verify-mcp-offline.sh
+          ./scripts/verify-mcp-stdio.sh "${REL_BIN_DIR}/devdock-mcp"
+          ./scripts/verify-mcp-offline.sh "${REL_BIN_DIR}/devdock-mcp"

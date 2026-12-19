@@ -27,10 +27,12 @@ export default async function PrivacyPage() {
           <section className="card">
             <h2>1. Local-First Data &amp; Zero Telemetry</h2>
             <p>
-              DevDock does not collect usage analytics, crash telemetry, device fingerprints, or
-              behavioral tracking data. No third-party tracking SDKs are included. All profiles,
+              DevDock itself does not collect usage analytics, crash telemetry, device fingerprints,
+              or behavioral tracking data. No third-party tracking SDKs are included. All profiles,
               project metadata, tags, custom IDE configurations, and cached repository summaries are
-              stored locally on your machine.
+              stored locally on your machine. Note that this guarantee applies to DevDock itself—if
+              you opt in to connecting an external AI app (see section 5), that app is governed by
+              its own privacy policy.
             </p>
           </section>
 
@@ -62,16 +64,49 @@ export default async function PrivacyPage() {
           </section>
 
           <section className="card">
-            <h2>5. Network Access</h2>
+            <h2>5. AI Apps (MCP, Optional — macOS)</h2>
             <p>
-              DevDock only makes outbound network requests to GitHub (<code>api.github.com</code>{" "}
-              and <code>github.com</code>) when you connect an account or explicitly refresh
-              GitHub Actions workflows and repository details.
+              DevDock includes an optional, read-only local MCP helper (<code>devdock-mcp</code>)
+              that is <strong>off by default</strong>. When you explicitly enable{" "}
+              <em>Allow AI apps to read DevDock data</em> in <strong>Settings &gt; AI Apps (MCP)</strong>,
+              the helper runs locally as a stdio subprocess and makes no network connections.
+              DevDock sends nothing anywhere.
+            </p>
+            <p>
+              Connected AI apps can read your project names, paths, notes, checklist items, links,
+              deployment URLs, and safe read-only local git status. Tokens, Keychain items, and
+              GitHub account credentials are never queried or returned, and common secret formats
+              are redacted. However, cloud AI apps (such as Claude, ChatGPT, or Cursor) may send
+              any results they request to their own servers. To keep everything on your Mac, use a
+              local model such as LM Studio.
+            </p>
+            <p>
+              You can turn MCP access off at any time in Settings; it takes effect on the next
+              request. A separate opt-in switch (<em>Allow AI apps to make changes</em>, also off by
+              default) enables three non-destructive write tools—opening a project in your IDE,
+              adding a note, and toggling a checklist item—routed through the running DevDock app
+              over a local same-user Unix socket (permissions <code>0600</code>). Delete tools are
+              never exposed. Tool calls are recorded locally in{" "}
+              <code>~/Library/Application Support/DevDock/mcp-activity.log</code> (permissions{" "}
+              <code>0600</code>) with timestamp, client name, tool name, outcome, and result count
+              only—never note content, search queries, or paths—and can be cleared anytime with{" "}
+              <em>Clear activity</em>.
             </p>
           </section>
 
           <section className="card">
-            <h2>6. Your Data Controls</h2>
+            <h2>6. Network Access</h2>
+            <p>
+              DevDock only makes outbound network requests to GitHub (<code>api.github.com</code>{" "}
+              and <code>github.com</code>) when you connect an account or explicitly refresh
+              GitHub Actions workflows and repository details, and to check GitHub Releases for app
+              updates when enabled. The bundled <code>devdock-mcp</code> helper makes no network
+              requests.
+            </p>
+          </section>
+
+          <section className="card">
+            <h2>7. Your Data Controls</h2>
             <p>
               You have full control over your local data. You can export a portable backup, inspect
               your DevDock data folder, or wipe all DevDock data at any time from Settings.

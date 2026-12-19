@@ -1,5 +1,6 @@
 import AppKit
 import DevDockCore
+import DevDockReadKit
 import SwiftUI
 
 // MARK: - Project Notes View
@@ -405,7 +406,7 @@ struct ProjectNotesView: View {
     }
 
     private func saveNewNote() {
-        let parsedTags = NoteParser.parseTags(from: newTagsText)
+        let parsedTags = NoteChecklistParser.parseTags(from: newTagsText)
         let titleToSave = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let created = try store.createNote(
@@ -468,11 +469,11 @@ private struct ProjectNoteCardView: View {
     }
 
     private var parsedBlocks: [NoteContentBlock] {
-        NoteParser.parseBlocks(from: note.content)
+        NoteChecklistParser.parseBlocks(from: note.content)
     }
 
     private var checklistStats: (completed: Int, total: Int)? {
-        NoteParser.checklistProgress(in: note.content)
+        NoteChecklistParser.checklistProgress(in: note.content)
     }
 
     var body: some View {
@@ -796,7 +797,7 @@ private struct ProjectNoteCardView: View {
         updated.title = trimmedTitle.isEmpty ? "Untitled Note" : trimmedTitle
         updated.content = editContent
         updated.colorHex = editColorHex
-        updated.tags = NoteParser.parseTags(from: editTagsText)
+        updated.tags = NoteChecklistParser.parseTags(from: editTagsText)
 
         do {
             try store.updateNote(updated)
@@ -854,7 +855,7 @@ private struct ProjectNoteCardView: View {
     }
 
     private func toggleChecklistLine(at lineIndex: Int) {
-        guard let updatedContent = NoteParser.togglingChecklistLine(at: lineIndex, in: note.content) else {
+        guard let updatedContent = NoteChecklistParser.togglingChecklistLine(at: lineIndex, in: note.content) else {
             return
         }
         var updated = note
@@ -1108,130 +1109,3 @@ private enum NoteTemplate: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-private enum NoteContentBlock: Identifiable, Sendable {
-    case plainText(startLineIndex: Int, text: String)
-    case checklist(lineIndex: Int, isChecked: Bool, label: String)
-
-    var id: String {
-        switch self {
-        case .plainText(let startLineIndex, _):
-            return "text-\(startLineIndex)"
-        case .checklist(let lineIndex, _, _):
-            return "check-\(lineIndex)"
-        }
-    }
-}
-
-private enum NoteParser {
-    private struct ChecklistMatch {
-        let leadingWhitespace: String
-        let isChecked: Bool
-        let label: String
-    }
-
-    static func parseTags(from input: String) -> [String] {
-        var seen = Set<String>()
-        var result: [String] = []
-        for rawPart in input.split(separator: ",") {
-            var cleaned = rawPart.trimmingCharacters(in: .whitespacesAndNewlines)
-            while cleaned.hasPrefix("#") {
-                cleaned.removeFirst()
-            }
-            cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
-            let key = cleaned.lowercased()
-            if !cleaned.isEmpty, !seen.contains(key) {
-                seen.insert(key)
-                result.append(cleaned)
-            }
-        }
-        return result
-    }
-
-    static func checklistProgress(in content: String) -> (completed: Int, total: Int)? {
-        let lines = content.components(separatedBy: "\n")
-        var total = 0
-        var completed = 0
-        for line in lines {
-            if let match = matchChecklistLine(line) {
-                total += 1
-                if match.isChecked {
-                    completed += 1
-                }
-            }
-        }
-        return total > 0 ? (completed, total) : nil
-    }
-
-    static func parseBlocks(from content: String) -> [NoteContentBlock] {
-        let lines = content.components(separatedBy: "\n")
-        var blocks: [NoteContentBlock] = []
-        var plainBuffer: [String] = []
-        var plainStartIndex = 0
-
-        func flushPlainBuffer() {
-            guard !plainBuffer.isEmpty else { return }
-            let joined = plainBuffer.joined(separator: "\n")
-                .trimmingCharacters(in: .newlines)
-            if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                blocks.append(.plainText(startLineIndex: plainStartIndex, text: joined))
-            }
-            plainBuffer.removeAll()
-        }
-
-        for (index, line) in lines.enumerated() {
-            if let match = matchChecklistLine(line) {
-                flushPlainBuffer()
-                blocks.append(.checklist(lineIndex: index, isChecked: match.isChecked, label: match.label))
-            } else {
-                if plainBuffer.isEmpty {
-                    plainStartIndex = index
-                }
-                plainBuffer.append(line)
-            }
-        }
-        flushPlainBuffer()
-        return blocks
-    }
-
-    static func togglingChecklistLine(at lineIndex: Int, in content: String) -> String? {
-        var lines = content.components(separatedBy: "\n")
-        guard lines.indices.contains(lineIndex),
-              let match = matchChecklistLine(lines[lineIndex]) else {
-            return nil
-        }
-        let marker = match.isChecked ? "- [ ]" : "- [x]"
-        if match.label.isEmpty {
-            lines[lineIndex] = "\(match.leadingWhitespace)\(marker)"
-        } else {
-            lines[lineIndex] = "\(match.leadingWhitespace)\(marker) \(match.label)"
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    private static func matchChecklistLine(_ line: String) -> ChecklistMatch? {
-        let leadingWhitespace = String(line.prefix { $0 == " " || $0 == "\t" })
-        let trimmed = String(line.dropFirst(leadingWhitespace.count))
-
-        if trimmed.hasPrefix("- [ ] ") {
-            return ChecklistMatch(
-                leadingWhitespace: leadingWhitespace,
-                isChecked: false,
-                label: String(trimmed.dropFirst(6))
-            )
-        }
-        if trimmed.hasPrefix("- [x] ") || trimmed.hasPrefix("- [X] ") {
-            return ChecklistMatch(
-                leadingWhitespace: leadingWhitespace,
-                isChecked: true,
-                label: String(trimmed.dropFirst(6))
-            )
-        }
-        if trimmed == "- [ ]" {
-            return ChecklistMatch(leadingWhitespace: leadingWhitespace, isChecked: false, label: "")
-        }
-        if trimmed == "- [x]" || trimmed == "- [X]" {
-            return ChecklistMatch(leadingWhitespace: leadingWhitespace, isChecked: true, label: "")
-        }
-        return nil
-    }
-}
