@@ -22,7 +22,7 @@ import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { SmartDownloadCTA } from "@/components/SmartDownloadCTA";
 import { getLatestRelease, REPO_LINKS, SITE_URL } from "@/lib/release";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 const TRUST_STRIP = [
   { label: "100% Local-First", icon: HardDrive },
@@ -55,7 +55,7 @@ const PILLARS = [
     title: "Interactive Notes Tab",
     points: [
       "Multiple color-coded notes per project",
-      "Clickable `- [ ]` checklists, tags & templates",
+      "Clickable - [ ] checklists, tags & templates",
       "Pin notes straight to Menu Bar & Tray widgets",
     ],
     href: "#workbench",
@@ -81,7 +81,7 @@ const PILLARS = [
       "One-click IDE icon, GitHub repo & Web landing page actions",
     ],
     href: "#download",
-    linkLabel: "Download v1.1.3",
+    linkLabel: "Download latest",
   },
 ];
 
@@ -182,7 +182,7 @@ const FAQS = [
   },
   {
     q: "Which operating systems and IDEs are supported?",
-    a: "DevDock supports macOS 14+ (Apple Silicon & Universal), Windows 10/11 (x64 & arm64), and Linux (AppImage, .deb, .rpm, .pacman, .tar.gz). It auto-detects Antigravity IDE, Cursor, VS Code, Zed, WebStorm, IntelliJ IDEA, Android Studio, Xcode (macOS), and custom editors.",
+    a: "DevDock supports macOS 14+ (Apple Silicon), Windows 10/11 (x64 & arm64), and Linux (AppImage, .deb, .rpm, .pacman, .tar.gz). It auto-detects Antigravity IDE, Cursor, VS Code, Zed, WebStorm, IntelliJ IDEA, Android Studio, Xcode (macOS), and custom editors.",
   },
 ];
 

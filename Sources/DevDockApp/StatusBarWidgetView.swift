@@ -448,48 +448,56 @@ private struct WidgetProjectRow: View {
                     .help("\(project.openCount) \(project.openCount == 1 ? "open" : "opens")")
             }
 
+            let ide = store.ideConfigurations.first(where: { $0.id == project.ideId })
             let repoURL = store.primaryRepositoryURL(for: project)
+            let isGitHubRepo = repoURL?.host?.lowercased().contains("github.com") == true
             let landingURL = store.resolvedLandingPageURL(for: project)
+            let canLaunch = project.hasConfiguredDirectory
 
             HStack(spacing: 4) {
                 Button {
                     store.openProjectInIDE(project)
                 } label: {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 24, height: 24)
-                        .devDockGlass(
-                            in: Capsule(style: .continuous),
-                            interactive: true,
-                            tint: Color.accentColor.opacity(0.74),
-                            fallbackFill: Color.accentColor,
-                            fallbackBorder: Color.white.opacity(0.18),
-                            borderWidth: 0.75
-                        )
+                    if let ide {
+                        IDEIconView(ide: ide, size: 15)
+                    } else {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
                 }
-                .buttonStyle(.plain)
-                .help("Open in IDE")
+                .buttonStyle(DevDockIconButtonStyle(size: 24))
+                .disabled(!canLaunch)
+                .opacity(canLaunch ? 1.0 : 0.45)
+                .help(canLaunch ? (ide.map { "Open in \($0.name)" } ?? "Open in IDE") : "No project directory configured")
+                .accessibilityLabel(canLaunch ? (ide.map { "Open \(project.name) in \($0.name)" } ?? "Open \(project.name) in IDE") : "No project directory configured")
 
                 Button {
                     store.openProjectRepository(project)
                 } label: {
-                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    if isGitHubRepo {
+                        GitHubMarkView(size: 12.5)
+                    } else {
+                        Image(systemName: "link")
+                            .font(.system(size: 11, weight: .medium))
+                    }
                 }
                 .buttonStyle(DevDockIconButtonStyle(size: 24))
                 .disabled(repoURL == nil)
                 .opacity(repoURL == nil ? 0.45 : 1.0)
-                .help(repoURL != nil ? "Open Repository" : "No repository linked")
+                .help(repoURL != nil ? (isGitHubRepo ? "Open Repository on GitHub" : "Open Repository") : "No repository linked")
+                .accessibilityLabel(repoURL != nil ? (isGitHubRepo ? "Open \(project.name) repository on GitHub" : "Open \(project.name) repository") : "No repository linked")
 
                 Button {
                     store.openProjectLandingPage(project)
                 } label: {
                     Image(systemName: "globe")
+                        .font(.system(size: 11.5, weight: .medium))
                 }
                 .buttonStyle(DevDockIconButtonStyle(size: 24))
                 .disabled(landingURL == nil)
                 .opacity(landingURL == nil ? 0.45 : 1.0)
                 .help(landingURL != nil ? "Open Landing Page" : "No landing page URL set")
+                .accessibilityLabel(landingURL != nil ? "Open \(project.name) landing page" : "No landing page URL set")
             }
         }
         .padding(.horizontal, 8)

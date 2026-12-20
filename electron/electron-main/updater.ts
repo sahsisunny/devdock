@@ -149,7 +149,7 @@ export function selectAssetForEnvironment(
 
     const deb = byName((n) => n.endsWith(".deb") && (isArm64 ? n.includes("arm64") : !n.includes("arm64")));
     const rpm = byName((n) => n.endsWith(".rpm") && (isArm64 ? n.includes("aarch64") || n.includes("arm64") : !n.includes("aarch64") && !n.includes("arm64")));
-    const pacman = byName((n) => n.endsWith(".pacman"));
+    const pacman = !isArm64 ? byName((n) => n.endsWith(".pacman")) : undefined;
     const tar = byName((n) => n.endsWith(".tar.gz") && (isArm64 ? n.includes("arm64") : !n.includes("arm64")));
 
     if (linuxHints?.hasDpkg && deb) return { asset: deb, installMode: "linux-package" };
@@ -185,7 +185,7 @@ function detectLinuxPackageHints(): { hasDpkg: boolean; hasRpm: boolean; hasPacm
 
 let currentState: UpdateStatusState = {
   phase: "idle",
-  currentVersion: "1.1.3"
+  currentVersion: "1.1.4"
 };
 
 export function initUpdaterState(currentVersion: string, lastCheckedAt?: string): void {
@@ -447,14 +447,28 @@ export async function downloadAndInstallUpdate(options: {
       const sumRes = await fetch(release.checksumsUrl, {
         headers: { "User-Agent": `DevDock/${currentVersion}` }
       });
-      if (sumRes.ok) {
-        const sumText = await sumRes.text();
-        const map = parseSha256Sums(sumText);
-        const expected = map[release.assetName];
-        if (expected && expected !== actualSha256) {
-          fs.rmSync(stagingDir, { recursive: true, force: true });
-          throw new Error("Downloaded update failed SHA-256 checksum verification.");
-        }
+      if (!sumRes.ok) {
+        fs.rmSync(stagingDir, { recursive: true, force: true });
+        throw new Error(`Could not fetch SHA256SUMS.txt (HTTP ${sumRes.status}) to verify the update.`);
+      }
+      const sumText = await sumRes.text();
+      const map = parseSha256Sums(sumText);
+      const expected = map[release.assetName];
+      if (!expected) {
+        fs.rmSync(stagingDir, { recursive: true, force: true });
+        throw new Error(`No SHA-256 checksum found for ${release.assetName} in SHA256SUMS.txt.`);
+      }
+      if (expected !== actualSha256) {
+        fs.rmSync(stagingDir, { recursive: true, force: true });
+        throw new Error("Downloaded update failed SHA-256 checksum verification.");
+      }
+    }
+
+    if (release.assetName.toLowerCase().endsWith(".appimage")) {
+      try {
+        fs.chmodSync(destPath, 0o755);
+      } catch {
+        // Ignore chmod failure on unsupported filesystems
       }
     }
 

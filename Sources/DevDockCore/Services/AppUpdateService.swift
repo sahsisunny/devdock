@@ -213,7 +213,7 @@ public enum AppUpdateService {
         if let raw, !raw.isEmpty {
             return raw
         }
-        return "1.1.0"
+        return "1.1.4"
     }
 
     public static func isNewerVersion(_ candidate: String, than current: String) -> Bool {

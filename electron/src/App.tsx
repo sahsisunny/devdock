@@ -2,12 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowDownCircle,
-  ArrowLeft,
   ArrowUpRight,
   Box,
   Briefcase,
   Building2,
-  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -370,12 +368,6 @@ export default function App() {
     const nextProjects = data.projects.map((p) =>
       p.id === project.id ? { ...p, isFavorite: !p.isFavorite } : p
     );
-    await persist({ ...data, projects: nextProjects });
-  };
-
-  const handleDeleteProject = async (project: Project) => {
-    const nextProjects = data.projects.filter((p) => p.id !== project.id);
-    if (selectedProjectId === project.id) setSelectedProjectId(null);
     await persist({ ...data, projects: nextProjects });
   };
 
@@ -1024,7 +1016,7 @@ export default function App() {
                 </div>
                 <div className="divider" />
                 <div className="row-between">
-                  <span style={{ color: "var(--text-secondary)", fontSize: 13 }}>Bundle ID</span>
+                  <span style={{ color: "var(--text-secondary)", fontSize: 13 }}>App ID</span>
                   <span style={{ fontSize: 13, fontFamily: "monospace" }}>{appCopy.app.bundleId}</span>
                 </div>
               </div>
@@ -3150,11 +3142,19 @@ function SettingsView({
     return data.organizeByWorkspace ? joinPath(data.projectsRootDirectory, ws.name) : data.projectsRootDirectory;
   };
 
+  const isInsideDirectory = (dir: string, root: string): boolean => {
+    const normRoot = root.replace(/[\\/]+$/, "");
+    const normDir = dir.replace(/[\\/]+$/, "");
+    if (!normRoot || !normDir) return false;
+    const lowerRoot = normRoot.toLowerCase();
+    const lowerDir = normDir.toLowerCase();
+    return lowerDir === lowerRoot || lowerDir.startsWith(`${lowerRoot}/`) || lowerDir.startsWith(`${lowerRoot}\\`);
+  };
+
   const isOutsideRoot = (p: Project): boolean => {
     if (!data.projectsRootDirectory) return false;
-    const normRoot = data.projectsRootDirectory.replace(/[\\/]+$/, "");
-    const normDir = p.directory.replace(/[\\/]+$/, "");
-    return !normDir.startsWith(normRoot);
+    if (!p.directory || !p.directory.trim()) return false;
+    return !isInsideDirectory(p.directory, data.projectsRootDirectory);
   };
 
   const outsideRootCount = data.projects.filter(isOutsideRoot).length;
@@ -3162,9 +3162,8 @@ function SettingsView({
   const projectsOutsideWorkspace = (ws: Workspace): Project[] => {
     const target = targetDirForWorkspace(ws);
     if (!target) return [];
-    const normTarget = target.replace(/[\\/]+$/, "");
     return data.projects.filter(
-      (p) => p.workspaceId === ws.id && !p.directory.replace(/[\\/]+$/, "").startsWith(normTarget)
+      (p) => p.workspaceId === ws.id && Boolean(p.directory?.trim()) && !isInsideDirectory(p.directory, target)
     );
   };
 
@@ -3753,13 +3752,13 @@ function SettingsView({
 
         <div className="row-between">
           <div>
-            <div style={{ fontSize: 13.5, fontWeight: 500 }}>Clear Cached GitHub Data</div>
+            <div style={{ fontSize: 13.5, fontWeight: 500 }}>Disconnect All GitHub Accounts</div>
             <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginTop: 2 }}>
-              Removes cached pull requests, issues, commits, and repo stats. Workspaces and projects stay intact.
+              Removes connected GitHub account links from DevDock. Workspaces, projects, and remote repositories stay intact.
             </div>
           </div>
           <button className="btn" onClick={() => setShowClearCacheConfirm(true)}>
-            Clear Cache
+            Disconnect All
           </button>
         </div>
 
@@ -3796,14 +3795,14 @@ function SettingsView({
 
       {showClearCacheConfirm && (
         <ConfirmModal
-          title="Clear Cached GitHub Data?"
-          message="Cached account sync state will be cleared until you refresh."
-          confirmLabel="Clear Cache"
+          title="Disconnect All GitHub Accounts?"
+          message="This removes all connected GitHub account entries from DevDock. Local projects and remote repositories will not be affected."
+          confirmLabel="Disconnect All"
           onCancel={() => setShowClearCacheConfirm(false)}
           onConfirm={async () => {
             await onPersist({ ...data, accounts: [] });
             setShowClearCacheConfirm(false);
-            notify("Cached GitHub data cleared.");
+            notify("Connected GitHub accounts removed.");
           }}
         />
       )}

@@ -39,7 +39,7 @@ export interface ReleaseInfo {
   allAssets: ReleaseAssetItem[];
 }
 
-const FALLBACK_VERSION = "1.1.3";
+const FALLBACK_VERSION = "1.1.4";
 const FALLBACK_TAG = `v${FALLBACK_VERSION}`;
 
 const FALLBACK_ASSET_NAMES = [
@@ -69,10 +69,11 @@ function fallbackAssetUrl(name: string): string {
 }
 
 const FALLBACK_CHANGES: string[] = [
-  "Deduplicated projects across Menu Bar Status Widget and System Tray sections (Selected Projects, Most Opened, Favorites, Recently Opened)",
-  "Persisted Group by Category and card layout mode (Default, Compact, List) in the database across macOS and Electron",
-  "Removed widget size scaling controls and moved Privacy Policy and Terms & Licenses to external links inside About",
-  "Fixed macOS Menu Bar popover light/dark appearance contrast and adopted macOS 26 Liquid Glass styling",
+  "Replaced Menu Bar Status Widget action buttons with actual IDE icon, adaptive GitHub Octocat mark (link icon for non-GitHub hosts), and Web globe icon",
+  "Hardened Electron security: http/https allowlist for external links, navigation guards, sandbox: true, CSP, single-instance lock, safe Windows/Linux terminal & IDE launching, and fail-closed SHA-256 updater verification",
+  "Added dedicated 1200x630 OG image, expanded SEO JSON-LD, ISR caching (5m), macOS 15+ Gatekeeper instructions, and OS-aware header download CTA",
+  "Fixed SHA-256 filename lookup in generated release notes and prevented duplicate concurrent CI release runs",
+  "Aligned repository under MIT License with root LICENSE, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, and updated README",
 ];
 
 function extractReleaseChanges(body?: string | null): string[] {
@@ -110,7 +111,7 @@ function extractReleaseChanges(body?: string | null): string[] {
 const FALLBACK_RELEASE: ReleaseInfo = {
   version: FALLBACK_VERSION,
   tag: FALLBACK_TAG,
-  publishedAt: "2026-12-17",
+  publishedAt: "2026-12-20",
   releaseUrl: `https://github.com/sahsisunny/devdock/releases/tag/${FALLBACK_TAG}`,
   dmgUrl: fallbackAssetUrl(`DevDock-${FALLBACK_VERSION}.dmg`),
   dmgSizeLabel: "DMG Installer",
@@ -153,12 +154,18 @@ function formatMB(bytes?: number): string | null {
 
 export async function getLatestRelease(): Promise<ReleaseInfo> {
   try {
+    const headers: Record<string, string> = {
+      Accept: "application/vnd.github+json",
+      "User-Agent": `DevDock-Web/${FALLBACK_VERSION}`,
+    };
+    const token = process.env.GITHUB_TOKEN?.trim();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
     const res = await fetch("https://api.github.com/repos/sahsisunny/devdock/releases/latest", {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "DevDock-Web/1.1.3",
-      },
-      cache: "no-store",
+      headers,
+      next: { revalidate: 300 },
       signal: AbortSignal.timeout(5000),
     });
 
@@ -190,15 +197,15 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
     const winMsiAsset = findAsset((n) => n.endsWith(".msi"));
     const winZipAsset = findAsset((n) => n.includes("win") && n.endsWith(".zip") && !n.includes("arm64"));
     const winZipArm64Asset = findAsset((n) => n.includes("win") && n.endsWith(".zip") && n.includes("arm64"));
-    const appImageAsset = findAsset((n) => n.endsWith(".AppImage") && !n.includes("arm64"));
-    const appImageArm64Asset = findAsset((n) => n.endsWith(".AppImage") && n.includes("arm64"));
-    const debAsset = findAsset((n) => n.endsWith(".deb") && !n.includes("arm64"));
-    const debArm64Asset = findAsset((n) => n.endsWith(".deb") && n.includes("arm64"));
+    const appImageAsset = findAsset((n) => n.endsWith(".AppImage") && !n.includes("arm64") && !n.includes("aarch64"));
+    const appImageArm64Asset = findAsset((n) => n.endsWith(".AppImage") && (n.includes("arm64") || n.includes("aarch64")));
+    const debAsset = findAsset((n) => n.endsWith(".deb") && !n.includes("arm64") && !n.includes("aarch64"));
+    const debArm64Asset = findAsset((n) => n.endsWith(".deb") && (n.includes("arm64") || n.includes("aarch64")));
     const rpmAsset = findAsset((n) => n.endsWith(".rpm") && !n.includes("aarch64") && !n.includes("arm64"));
     const rpmArm64Asset = findAsset((n) => n.endsWith(".rpm") && (n.includes("aarch64") || n.includes("arm64")));
     const pacmanAsset = findAsset((n) => n.endsWith(".pacman"));
-    const tarAsset = findAsset((n) => n.endsWith(".tar.gz") && !n.includes("arm64"));
-    const tarArm64Asset = findAsset((n) => n.endsWith(".tar.gz") && n.includes("arm64"));
+    const tarAsset = findAsset((n) => n.endsWith(".tar.gz") && !n.includes("arm64") && !n.includes("aarch64"));
+    const tarArm64Asset = findAsset((n) => n.endsWith(".tar.gz") && (n.includes("arm64") || n.includes("aarch64")));
     const sumAsset = findAsset((n) => n.includes("SHA256SUMS"));
 
     return {
@@ -206,9 +213,9 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
       tag,
       publishedAt: data.published_at ? data.published_at.slice(0, 10) : FALLBACK_RELEASE.publishedAt,
       releaseUrl: fallbackUrl,
-      dmgUrl: dmgAsset?.browser_download_url ?? FALLBACK_RELEASE.dmgUrl,
+      dmgUrl: dmgAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.dmgUrl : fallbackUrl),
       dmgSizeLabel: formatMB(dmgAsset?.size) ?? FALLBACK_RELEASE.dmgSizeLabel,
-      zipUrl: macZipAsset?.browser_download_url ?? FALLBACK_RELEASE.zipUrl,
+      zipUrl: macZipAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.zipUrl : fallbackUrl),
       zipSizeLabel: formatMB(macZipAsset?.size) ?? FALLBACK_RELEASE.zipSizeLabel,
       winSetupUrl: winSetupAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.winSetupUrl : fallbackUrl),
       winSetupArm64Url: winSetupArm64Asset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.winSetupArm64Url : fallbackUrl),
@@ -231,7 +238,7 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
       linuxPacmanUrl: pacmanAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxPacmanUrl : fallbackUrl),
       linuxTarUrl: tarAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxTarUrl : fallbackUrl),
       linuxTarArm64Url: tarArm64Asset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.linuxTarArm64Url : fallbackUrl),
-      checksumsUrl: sumAsset?.browser_download_url ?? FALLBACK_RELEASE.checksumsUrl,
+      checksumsUrl: sumAsset?.browser_download_url ?? (tag === FALLBACK_TAG ? FALLBACK_RELEASE.checksumsUrl : fallbackUrl),
       releaseChanges: extractReleaseChanges(data.body),
       allAssets: assets.length > 0
         ? assets.map((a) => ({
@@ -246,7 +253,8 @@ export async function getLatestRelease(): Promise<ReleaseInfo> {
   }
 }
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://devdock.sunnysahsi.com";
+const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+export const SITE_URL = (rawSiteUrl && rawSiteUrl.length > 0 ? rawSiteUrl : "https://devdock.sunnysahsi.com").replace(/\/+$/, "");
 
 export const REPO_LINKS = {
   github: "https://github.com/sahsisunny/devdock",

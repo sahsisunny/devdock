@@ -1635,15 +1635,19 @@ private enum SharedDefaultsLoader {
     }
 
     private static func loadPayload() -> Payload? {
-        let candidates: [URL?] = [
-            Bundle.main.url(forResource: "app-copy", withExtension: "json"),
+        var candidates: [URL?] = [
+            Bundle.main.url(forResource: "app-copy", withExtension: "json")
+        ]
+        #if DEBUG
+        candidates.append(
             URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
                 .deletingLastPathComponent()
                 .deletingLastPathComponent()
                 .deletingLastPathComponent()
                 .appendingPathComponent("Resources/app-copy.json")
-        ]
+        )
+        #endif
         for case let url? in candidates {
             if let data = try? Data(contentsOf: url),
                let decoded = try? JSONDecoder().decode(Payload.self, from: data) {

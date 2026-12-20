@@ -23,14 +23,18 @@ private struct SharedAppCopy: Decodable {
     let app: AppMeta
 
     static let shared: SharedAppCopy = {
-        let candidates: [URL?] = [
-            Bundle.main.url(forResource: "app-copy", withExtension: "json"),
+        var candidates: [URL?] = [
+            Bundle.main.url(forResource: "app-copy", withExtension: "json")
+        ]
+        #if DEBUG
+        candidates.append(
             URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
                 .deletingLastPathComponent()
                 .deletingLastPathComponent()
                 .appendingPathComponent("Resources/app-copy.json")
-        ]
+        )
+        #endif
         for case let url? in candidates {
             if let data = try? Data(contentsOf: url),
                let decoded = try? JSONDecoder().decode(SharedAppCopy.self, from: data) {
@@ -40,12 +44,12 @@ private struct SharedAppCopy: Decodable {
         return SharedAppCopy(
             app: AppMeta(
                 name: "DevDock",
-                subtitle: "Developer Workspace & Project Command Center for macOS",
+                subtitle: "Developer Workspace & Project Command Center",
                 bundleId: "com.sunnysahsi.devdock",
                 developer: "Sunny Sahsi (@sahsisunny)",
-                copyright: "Copyright © 2026 Sunny Sahsi. All rights reserved.",
+                copyright: "Copyright © 2026 Sunny Sahsi. Licensed under the MIT License.",
                 links: AppMeta.Links(
-                    website: "https://sunnysahsi.com",
+                    website: "https://devdock.sunnysahsi.com",
                     github: "https://github.com/sahsisunny/devdock",
                     releases: "https://github.com/sahsisunny/devdock/releases",
                     issues: "https://github.com/sahsisunny/devdock/issues"
@@ -68,7 +72,7 @@ struct AboutDevDockView: View {
     let store: DevDockStore
 
     private var shortVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.4"
     }
 
     private var buildNumber: String {
@@ -84,6 +88,7 @@ struct AboutDevDockView: View {
            let image = NSImage(contentsOf: pngURL) {
             return image
         }
+        #if DEBUG
         let repoLogoURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -92,6 +97,7 @@ struct AboutDevDockView: View {
         if let image = NSImage(contentsOf: repoLogoURL) {
             return image
         }
+        #endif
         let installedLogoURL = URL(fileURLWithPath: "/Applications/DevDock.app/Contents/Resources/AppIcon.icns")
         if let image = NSImage(contentsOf: installedLogoURL) {
             return image
@@ -159,7 +165,18 @@ struct AboutDevDockView: View {
 
                 HStack(spacing: 10) {
                     AboutExternalLink(title: "Website", systemImage: "globe", urlString: SharedAppCopy.shared.app.links.website)
-                    AboutExternalLink(title: "GitHub", systemImage: "chevron.left.forwardslash.chevron.right", urlString: SharedAppCopy.shared.app.links.github)
+                    Button {
+                        if let url = URL(string: SharedAppCopy.shared.app.links.github) {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            GitHubMarkView(size: 13)
+                            Text("GitHub")
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                    }
+                    .buttonStyle(DevDockSecondaryButtonStyle(compact: true))
                     AboutExternalLink(title: "Releases", systemImage: "shippingbox", urlString: SharedAppCopy.shared.app.links.releases)
                     AboutExternalLink(title: "Report Issue", systemImage: "exclamationmark.bubble", urlString: SharedAppCopy.shared.app.links.issues)
                 }

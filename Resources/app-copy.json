@@ -1,12 +1,12 @@
 {
   "app": {
     "name": "DevDock",
-    "subtitle": "Developer Workspace & Project Command Center for macOS",
+    "subtitle": "Developer Workspace & Project Command Center",
     "bundleId": "com.sunnysahsi.devdock",
     "developer": "Sunny Sahsi (@sahsisunny)",
-    "copyright": "Copyright © 2026 Sunny Sahsi. All rights reserved.",
+    "copyright": "Copyright © 2026 Sunny Sahsi. Licensed under the MIT License.",
     "links": {
-      "website": "https://sunnysahsi.com",
+      "website": "https://devdock.sunnysahsi.com",
       "github": "https://github.com/sahsisunny/devdock",
       "releases": "https://github.com/sahsisunny/devdock/releases",
       "issues": "https://github.com/sahsisunny/devdock/issues"
@@ -48,7 +48,7 @@
     "sections": [
       {
         "title": "1. Terms of Use & Ownership",
-        "body": "Copyright © 2026 Sunny Sahsi (@sahsisunny). All rights reserved. DevDock is provided \"as is\", without warranty of any kind, express or implied. You retain 100% ownership and responsibility for all local repositories, .code-workspace files, credentials, and deployments managed through the application."
+        "body": "Copyright © 2026 Sunny Sahsi (@sahsisunny). Licensed under the MIT License. DevDock is provided \"as is\", without warranty of any kind, express or implied. You retain 100% ownership and responsibility for all local repositories, .code-workspace files, credentials, and deployments managed through the application."
       },
       {
         "title": "2. macOS Permissions",

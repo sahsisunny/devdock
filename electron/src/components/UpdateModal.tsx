@@ -76,7 +76,7 @@ export function SoftwareUpdatesCard({
     if (updateState.lastCheckedAt) {
       return `Last checked ${new Date(updateState.lastCheckedAt).toLocaleString()}`;
     }
-    return "Pulls official signed & SHA-256 verified builds from GitHub Releases.";
+    return "Pulls official SHA-256 verified builds from GitHub Releases.";
   })();
 
   return (

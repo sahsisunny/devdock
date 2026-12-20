@@ -2,7 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${1:-1.1.3}"
+DEFAULT_VERSION="$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION" 2>/dev/null || echo "1.1.4")"
+VERSION="${1:-${DEFAULT_VERSION}}"
 APP_DIR="${ROOT_DIR}/dist/DevDock.app"
 BG_DIR="${ROOT_DIR}/dist/dmg-bg"
 STAGING_DIR="${ROOT_DIR}/dist/dmg-staging"

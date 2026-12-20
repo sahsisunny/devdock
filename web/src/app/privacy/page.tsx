@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { getLatestRelease } from "@/lib/release";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -15,6 +15,13 @@ export const metadata: Metadata = {
       "Zero telemetry, local-first storage, Keychain-secured credentials, and on-device Apple Intelligence.",
     url: "/privacy",
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "DevDock Privacy Policy" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "DevDock Privacy Policy",
+    description:
+      "Zero telemetry, local-first storage, Keychain-secured credentials, and on-device Apple Intelligence.",
+    images: ["/og-image.png"],
   },
 };
 
@@ -72,8 +79,8 @@ export default async function PrivacyPage() {
             <h2>5. Network Access</h2>
             <p>
               DevDock only makes outbound network requests to GitHub (<code>api.github.com</code>{" "}
-              and <code>github.com</code>) when you connect an account or explicitly refresh
-              GitHub Actions workflows and repository details.
+              and <code>github.com</code>) when you connect an account, refresh GitHub Actions
+              workflows and repository details, or check for and download app updates.
             </p>
           </section>
 

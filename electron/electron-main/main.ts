@@ -447,11 +447,17 @@ function launchProjectDirectory(
       return { ok: false, error: `${ide.name} executable not found on this system.` };
     }
 
-    const child = spawn(targetCmd, [directory], {
-      detached: true,
-      stdio: "ignore",
-      shell: process.platform === "win32"
-    });
+    const isWinCmdScript = process.platform === "win32" && /\.(cmd|bat)$/i.test(targetCmd);
+    const child = isWinCmdScript
+      ? spawn("cmd.exe", ["/d", "/s", "/c", targetCmd, directory], {
+          detached: true,
+          stdio: "ignore",
+          windowsVerbatimArguments: false
+        })
+      : spawn(targetCmd, [directory], {
+          detached: true,
+          stdio: "ignore"
+        });
     child.unref();
     return { ok: true };
   } catch (err) {
@@ -485,9 +491,26 @@ function launchProjectFromTray(projectId: string): void {
 function normalizeExternalUrl(raw?: string | null): string | null {
   const trimmed = (raw || "").trim();
   if (!trimmed) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  if (trimmed.includes(".")) return `https://${trimmed}`;
-  return null;
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && trimmed.includes(".")
+      ? `https://${trimmed}`
+      : "";
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (!parsed.hostname) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function safeOpenExternal(raw?: string | null): Promise<void> {
+  const safe = normalizeExternalUrl(raw);
+  if (!safe) return;
+  await shell.openExternal(safe);
 }
 
 function resolveProjectRepoUrl(p: Project): string | null {
@@ -691,7 +714,23 @@ function createWindow(): BrowserWindow {
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void safeOpenExternal(url);
+    return { action: "deny" };
+  });
+
+  win.webContents.on("will-navigate", (event, url) => {
+    const devUrl = process.env.VITE_DEV_SERVER_URL;
+    const isAllowedDev = Boolean(devUrl && url.startsWith(devUrl));
+    const isLocalApp = url.startsWith("file://");
+    if (!isAllowedDev && !isLocalApp) {
+      event.preventDefault();
+      void safeOpenExternal(url);
     }
   });
 
@@ -710,7 +749,17 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    focusMainWindow();
+  });
+}
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   const initial = loadStore();
   nativeTheme.themeSource = initial.appearanceMode;
   initUpdaterState(app.getVersion(), initial.lastUpdateCheckAt);
@@ -831,17 +880,26 @@ ipcMain.handle("devdock:open-terminal", async (_event, directory: string) => {
   if (process.platform === "darwin") {
     spawn("/usr/bin/open", ["-a", "Terminal", directory], { detached: true, stdio: "ignore" }).unref();
   } else if (process.platform === "win32") {
-    spawn("cmd.exe", ["/c", "start", "cmd.exe", "/K", `cd /d "${directory}"`], {
+    spawn("cmd.exe", ["/c", "start", "cmd.exe"], {
+      cwd: directory,
       detached: true,
-      stdio: "ignore",
-      shell: true
+      stdio: "ignore"
     }).unref();
   } else {
-    const term = ["x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"].find((t) =>
-      Boolean(commandExists(t))
-    );
-    if (term) {
-      spawn(term, ["--working-directory", directory], { detached: true, stdio: "ignore" }).unref();
+    const candidates: Array<{ bin: string; args: (dir: string) => string[] }> = [
+      { bin: "gnome-terminal", args: (dir) => ["--working-directory", dir] },
+      { bin: "konsole", args: (dir) => ["--workdir", dir] },
+      { bin: "xfce4-terminal", args: (dir) => ["--working-directory", dir] },
+      { bin: "x-terminal-emulator", args: () => [] },
+      { bin: "xterm", args: () => [] }
+    ];
+    const match = candidates.find((c) => Boolean(commandExists(c.bin)));
+    if (match) {
+      spawn(match.bin, match.args(directory), {
+        cwd: directory,
+        detached: true,
+        stdio: "ignore"
+      }).unref();
     }
   }
 });
@@ -916,9 +974,14 @@ ipcMain.handle("devdock:inspect-git", async (_event, directory: string): Promise
   }
 });
 
+const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
 ipcMain.handle("devdock:fetch-github-repo-data", async (_event, fullName: string) => {
   try {
     const clean = fullName.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").trim();
+    if (!GITHUB_REPO_RE.test(clean)) {
+      return { prs: [], issues: [], commits: [], error: "Invalid GitHub repository format." };
+    }
     const headers = {
       Accept: "application/vnd.github+json",
       "User-Agent": "DevDock"
@@ -969,6 +1032,9 @@ async function resolveGitHubAuthHeaders(): Promise<Record<string, string>> {
 ipcMain.handle("devdock:fetch-github-workflows", async (_event, fullName: string) => {
   try {
     const clean = fullName.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").trim();
+    if (!GITHUB_REPO_RE.test(clean)) {
+      return { runs: [], error: "Invalid GitHub repository format." };
+    }
     const headers = await resolveGitHubAuthHeaders();
     const res = await fetch(`https://api.github.com/repos/${clean}/actions/runs?per_page=15`, { headers });
     if (!res.ok) {
@@ -1356,7 +1422,7 @@ ipcMain.handle(
 );
 
 ipcMain.handle("devdock:open-external", async (_event, url: string) => {
-  await shell.openExternal(url);
+  await safeOpenExternal(url);
 });
 
 ipcMain.handle("devdock:export-backup", async (_event, data: DevDockData) => {

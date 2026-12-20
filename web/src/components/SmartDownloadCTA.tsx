@@ -110,7 +110,7 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
     return {
       label: `Download for macOS (${release.tag})`,
       href: release.dmgUrl,
-      subLabel: "Native Swift 6 • Apple Silicon & Universal",
+      subLabel: "Native Swift 6 • Apple Silicon",
     };
   })();
 
@@ -185,6 +185,7 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
               <button
                 key={id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => setSelectedOS(id)}
                 className={`btn btn-sm ${isSelected ? "btn-primary" : "btn-secondary"}`}
                 style={{ fontSize: "0.8rem", padding: "0.35rem 0.75rem" }}
@@ -202,7 +203,7 @@ export function SmartDownloadCTA({ release }: { release: ReleaseInfo }) {
                     }}
                   >
                     <Check size={11} aria-hidden="true" />
-                    Detected
+                    <span>{" "}Detected</span>
                   </span>
                 )}
               </button>

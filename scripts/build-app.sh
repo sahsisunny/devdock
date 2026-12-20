@@ -2,8 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+DEFAULT_VERSION="$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION" 2>/dev/null || echo "1.1.4")"
 CONFIG="${1:-release}"
-VERSION="${2:-1.1.3}"
+VERSION="${2:-${DEFAULT_VERSION}}"
 BUILD_NUMBER="${3:-1}"
 OUT_DIR="${ROOT_DIR}/dist"
 APP_DIR="${OUT_DIR}/DevDock.app"

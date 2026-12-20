@@ -14,8 +14,8 @@ npm run start
 ## Build & Package Distributions
 
 ```bash
-npm run dist:linux   # AppImage, .deb, .rpm, .pacman, .tar.gz (x64 & arm64)
-npm run dist:win     # NSIS setup.exe, portable.exe, .msi, .zip (x64 & arm64)
+npm run dist:linux   # AppImage, .deb, .rpm, .tar.gz (x64 & arm64), .pacman (x64)
+npm run dist:win     # NSIS setup.exe, portable.exe, .zip (x64 & arm64), .msi (x64)
 ```
 
-Artifacts are output to `electron/release/`. Download prebuilt `v1.1.3` binaries from the [GitHub Release](https://github.com/sahsisunny/devdock/releases/tag/v1.1.3).
+Artifacts are output to `electron/release/`. Download prebuilt `v1.1.4` binaries from the [GitHub Release](https://github.com/sahsisunny/devdock/releases/tag/v1.1.4).

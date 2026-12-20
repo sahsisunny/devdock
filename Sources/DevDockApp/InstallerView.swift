@@ -61,7 +61,7 @@ struct InstallerView: View {
     @State private var errorMessage: String? = nil
 
     private var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.4"
     }
 
     var body: some View {

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-VER="${1:-1.1.3}"
+DEFAULT_VERSION="$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION" 2>/dev/null || echo "1.1.4")"
+VER="${1:-${DEFAULT_VERSION}}"
 TAG="v${VER}"
 OUT_FILE="${ROOT_DIR}/dist/RELEASE_NOTES.md"
 SUMS_FILE="${ROOT_DIR}/dist/SHA256SUMS.txt"
@@ -11,16 +12,20 @@ cd "${ROOT_DIR}"
 
 PREV_TAG="$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)"
 if [[ -n "$PREV_TAG" ]]; then
-    CHANGES="$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)" | head -n 40 || true)"
+    CHANGES="$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)" | grep -vE '^- release\(' | head -n 40 || true)"
 else
-    CHANGES="$(git log -n 25 --no-merges --pretty=format:"- %s (%h)" || true)"
+    CHANGES="$(git log -n 25 --no-merges --pretty=format:"- %s (%h)" | grep -vE '^- release\(' || true)"
 fi
 if [[ -z "$CHANGES" ]]; then
-    CHANGES="- Initial release of DevDock ${TAG}"
+    CHANGES="- Release DevDock ${TAG}"
 fi
 
-DMG_SHA="$(awk 'NR==1 {print $1}' "${SUMS_FILE}" 2>/dev/null || echo "N/A")"
-ZIP_SHA="$(awk 'NR==2 {print $1}' "${SUMS_FILE}" 2>/dev/null || echo "N/A")"
+DMG_NAME="DevDock-${VER}.dmg"
+ZIP_NAME="DevDock-${VER}-macOS.zip"
+DMG_SHA="$(awk -v name="${DMG_NAME}" '$2==name || $2=="*"name {print $1; exit}' "${SUMS_FILE}" 2>/dev/null || true)"
+ZIP_SHA="$(awk -v name="${ZIP_NAME}" '$2==name || $2=="*"name {print $1; exit}' "${SUMS_FILE}" 2>/dev/null || true)"
+DMG_SHA="${DMG_SHA:-N/A}"
+ZIP_SHA="${ZIP_SHA:-N/A}"
 REPO="${GITHUB_REPOSITORY:-sahsisunny/devdock}"
 
 cat > "${OUT_FILE}" <<EOF
@@ -53,7 +58,7 @@ DevDock is open source and not notarized because notarization requires a paid Ap
 - \`DevDock-${VER}-macOS.zip\`: \`${ZIP_SHA}\`
 
 \`\`\`bash
-shasum -a 256 -c SHA256SUMS.txt
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing
 gh attestation verify DevDock-${VER}.dmg --repo ${REPO}
 \`\`\`
 EOF

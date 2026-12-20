@@ -48,6 +48,7 @@ export function FaqAccordion({ items }: { items: FaqItem[] }) {
               id={panelId}
               role="region"
               aria-labelledby={triggerId}
+              aria-hidden={!isOpen}
               className={`faq-panel ${isOpen ? "open" : ""}`}
             >
               <div className="faq-panel-inner">

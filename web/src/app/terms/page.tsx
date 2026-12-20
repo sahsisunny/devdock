@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { getLatestRelease } from "@/lib/release";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Terms & Licenses",
@@ -15,6 +15,13 @@ export const metadata: Metadata = {
       "Terms of use, system permissions disclosure, and open-source acknowledgments for DevDock.",
     url: "/terms",
     images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "DevDock Terms & Licenses" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "DevDock Terms & Licenses",
+    description:
+      "Terms of use, system permissions disclosure, and open-source acknowledgments for DevDock.",
+    images: ["/og-image.png"],
   },
 };
 
@@ -34,9 +41,17 @@ export default async function TermsPage() {
           <section className="card">
             <h2>1. Terms of Use &amp; Ownership</h2>
             <p>
-              Copyright © 2026 Sunny Sahsi (@sahsisunny). All rights reserved. DevDock is provided
-              &ldquo;as is&rdquo;, without warranty of any kind, express or implied. You retain 100%
-              ownership and responsibility for all local repositories,{" "}
+              Copyright © 2026 Sunny Sahsi (@sahsisunny). Released under the{" "}
+              <a
+                href="https://github.com/sahsisunny/devdock/blob/main/LICENSE"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ textDecoration: "underline" }}
+              >
+                MIT License
+              </a>
+              . DevDock is provided &ldquo;as is&rdquo;, without warranty of any kind, express or
+              implied. You retain 100% ownership and responsibility for all local repositories,{" "}
               <code>.code-workspace</code> files, credentials, and deployments managed through the
               application.
             </p>

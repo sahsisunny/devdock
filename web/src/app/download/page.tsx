@@ -5,7 +5,7 @@ import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { SmartDownloadCTA } from "@/components/SmartDownloadCTA";
 import { getLatestRelease, REPO_LINKS } from "@/lib/release";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Download DevDock for macOS, Windows & Linux",
@@ -66,7 +66,7 @@ export default async function DownloadPage() {
           <section className="card">
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
               <Laptop size={18} aria-hidden="true" style={{ color: "var(--accent)" }} />
-              <h2 style={{ margin: 0 }}>macOS (Native Swift 6 — Apple Silicon &amp; Universal)</h2>
+              <h2 style={{ margin: 0 }}>macOS (Native Swift 6 — Apple Silicon)</h2>
             </div>
             <p style={{ marginBottom: "1rem" }}>
               Drag <strong>DevDock.app</strong> from the DMG into <strong>Applications</strong>, or
@@ -198,16 +198,37 @@ export default async function DownloadPage() {
 
           <section className="card">
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-              <ShieldCheck size={18} aria-hidden="true" style={{ color: "var(--green)" }} />
+              <ShieldCheck size={18} aria-hidden="true" style={{ color: "var(--emerald)" }} />
               <h2 style={{ margin: 0 }}>macOS Gatekeeper Note</h2>
             </div>
-            <p>
-              Community macOS builds are ad-hoc signed rather than Apple-notarized. On first launch,
-              right-click <strong>DevDock.app → Open</strong>, open{" "}
-              <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>, or run:
+            <p style={{ marginBottom: "0.75rem" }}>
+              DevDock is open source and not notarized (Apple notarization requires a paid Developer
+              membership). macOS Gatekeeper stays fully enabled — complete this one-time step on
+              first launch:
+            </p>
+            <ol style={{ margin: "0 0 0.85rem 1.25rem", display: "grid", gap: "0.35rem", fontSize: "0.92rem" }}>
+              <li>
+                Open the DMG and drag <strong>DevDock.app</strong> into{" "}
+                <strong>Applications</strong>.
+              </li>
+              <li>
+                Open <strong>DevDock</strong>. When macOS says it can&apos;t verify the app, click{" "}
+                <strong>Done</strong> (not Move to Bin).
+              </li>
+              <li>
+                Go to <strong>System Settings → Privacy &amp; Security</strong>, scroll to{" "}
+                <strong>Security</strong>, and click <strong>Open Anyway</strong>.
+              </li>
+              <li>
+                Confirm with Touch ID or your password, then click <strong>Open</strong>.
+              </li>
+            </ol>
+            <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", marginBottom: "0.5rem" }}>
+              Note: <strong>Open Anyway</strong> appears for about an hour after a blocked launch.
+              Alternative Terminal command (after moving to Applications):
             </p>
             <pre className="code-box">
-              <code>xattr -cr /Applications/DevDock.app</code>
+              <code>xattr -dr com.apple.quarantine /Applications/DevDock.app</code>
             </pre>
           </section>
 

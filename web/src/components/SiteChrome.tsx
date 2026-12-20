@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Download, Menu, ShieldCheck, X } from "lucide-react";
@@ -16,13 +16,22 @@ const NAV_LINKS = [
 
 export function SiteHeader({
   dmgUrl,
-  versionTag = "v1.1.3",
+  versionTag = "v1.1.4",
 }: {
   dmgUrl: string;
   versionTag?: string;
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   return (
     <header className="site-header">
@@ -33,7 +42,7 @@ export function SiteHeader({
           aria-label="DevDock Home"
           onClick={() => setMobileOpen(false)}
         >
-          <img src="/icon.png" alt="" width={30} height={30} />
+          <img src="/favicon-32x32.png" alt="" width={30} height={30} />
           <span>DevDock</span>
           <span className="version-pill">{versionTag}</span>
         </Link>
@@ -66,10 +75,10 @@ export function SiteHeader({
           >
             GitHub
           </a>
-          <a href={dmgUrl} className="btn btn-primary btn-sm">
+          <Link href="/download" className="btn btn-primary btn-sm">
             <Download size={15} aria-hidden="true" />
             <span>Get DevDock</span>
-          </a>
+          </Link>
         </div>
 
         <button
@@ -118,7 +127,7 @@ export function SiteFooter() {
       <div className="container footer-grid">
         <div>
           <div className="brand" style={{ marginBottom: "0.45rem" }}>
-            <img src="/icon.png" alt="" width={24} height={24} />
+            <img src="/favicon-32x32.png" alt="" width={24} height={24} />
             <span>DevDock</span>
           </div>
           <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--text-muted)" }}>
@@ -142,7 +151,7 @@ export function SiteFooter() {
             >
               @sahsisunny
             </a>
-            ).
+            ). · © 2026 MIT License.
           </p>
         </div>
 
